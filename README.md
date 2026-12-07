@@ -1,169 +1,48 @@
-# ezBookkeeping
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/mayswind/ezbookkeeping/blob/master/LICENSE)
-[![Latest Release](https://img.shields.io/github/release/mayswind/ezbookkeeping.svg?style=flat)](https://github.com/mayswind/ezbookkeeping/releases)
-[![Latest Build](https://img.shields.io/github/actions/workflow/status/mayswind/ezbookkeeping/build-snapshot.yml?branch=main)](https://github.com/mayswind/ezbookkeeping/actions)
-[![Latest Docker Image Size](https://img.shields.io/docker/image-size/mayswind/ezbookkeeping.svg?style=flat)](https://hub.docker.com/r/mayswind/ezbookkeeping)
-[![Docker Pulls](https://img.shields.io/docker/pulls/mayswind/ezbookkeeping)](https://hub.docker.com/r/mayswind/ezbookkeeping)
-[![Ask DeepWiki](https://raw.githubusercontent.com/wiki/mayswind/ezbookkeeping/icon/deepwiki.svg)](https://deepwiki.com/mayswind/ezbookkeeping)
+# ezBookkeeping for Android and Windows with Google Sheets
 
-[![Recommend By HelloGitHub](https://api.hellogithub.com/v1/widgets/recommend.svg?rid=ded5af09da574ec1811ddb154f1b2093&claim_uid=LT7EZxeBukCnh0K)](https://hellogithub.com/en/repository/mayswind/ezbookkeeping)
-[![Trending](https://trendshift.io/api/badge/repositories/12917)](https://trendshift.io/repositories/12917)
+Both apps use the ezBookkeeping v2.2.0 interface and ledger engine. Install the Android APK or Windows x64 installer and paste the same private **Connection link** on first launch. The apps reconnect automatically and offer **Change Connection** and **Refresh ledger** in Settings. The only hosted component is a Google Apps Script web app bound to your spreadsheet. [Upstream v2.2.0](https://github.com/mayswind/ezbookkeeping/tree/v2.2.0)
 
-## Introduction
-ezBookkeeping is an open source, powerful, self-hosted personal finance app that is easy to use. It helps you record daily transactions, import data from various sources, and quickly search and filter your bills. You can analyze historical data using built-in charts or perform custom queries with your own chart dimensions to better understand spending patterns and financial trends. ezBookkeeping is easy to deploy, and you can start it with just one single Docker command. Designed to be resource-efficient, it runs smoothly on devices such as home servers, NAS and Raspberry Pi.
+## Set up the spreadsheet as its owner
 
-ezBookkeeping offers tailored interfaces for mobile and desktop devices. With PWA (Progressive Web Apps) support, you can [add it to your mobile home screen](https://raw.githubusercontent.com/wiki/mayswind/ezbookkeeping/img/mobile/add_to_home_screen.gif) and use it like a native app.
+1. Create a Google spreadsheet in **My Drive**. In **Share**, leave general access **Restricted**. Use a fresh spreadsheet for this setup. The script reserves tabs beginning with `ezbk_` and `_ezbk_`.
+2. Open **Extensions → Apps Script** from the spreadsheet. Replace the editor's `Code.gs` with [Code.gs](apps-script/Code.gs). Use **Add a file → Script** to create `Receipts` and paste [Receipts.gs](apps-script/Receipts.gs). Use **Add a file → HTML** to create `Connection` and paste [Connection.html](apps-script/Connection.html).
+3. In the script's **Project Settings**, turn on **Show “appsscript.json” manifest file in editor**. Replace its contents with [appsscript.json](apps-script/appsscript.json), then save. The manifest enables the advanced Sheets and Drive services. For a script linked to a standard Google Cloud project, enable the Google Sheets API and Google Drive API in that project. [Advanced Google services](https://developers.google.com/apps-script/guides/services/advanced)
+4. Select **Deploy → New deployment → Web app**. Set **Execute as** to **Me** and **Who has access** to **Anyone**. Deploy, authorize Google as the owner when prompted, and copy the deployed URL ending in `/exec`. [Deploy a web app](https://developers.google.com/apps-script/guides/web)
+5. Open that **deployment URL alone**, without a token, in a signed-out browser window. The endpoint should display JSON containing `invalid_request` because it expects a POST from the app. If **Anyone** is missing, or the URL asks the visitor to sign in, anonymous access is blocked by the deployment settings or account policy. This setup needs an account that permits anonymous web app deployments. Keep the spreadsheet restricted.
+6. Reload the spreadsheet and open **ezBookkeeping → Manage connection**. Paste the deployed URL and choose **Generate new link**. Copy the complete result, including the token after `#`. Store it as a password and paste it directly into **Connection link** in both native apps. Press **Connect**. The owner authorizes Apps Script once. App users connect without Google sign-in.
+7. The first connection to an empty spreadsheet creates the ledger with ezBookkeeping's default expense, income, and transfer categories. Create an INR account in either app. Amounts are stored in paise. Use **Refresh ledger** to fetch changes immediately. Opening or resuming the app also refreshes the ledger.
 
-Live Demo: [https://ezbookkeeping-demo.mayswind.net](https://ezbookkeeping-demo.mayswind.net)
+To add missing defaults to an existing ledger, open **Settings → Transaction Categories**. On Android, choose **Add Default Categories** to add all three types. On Windows, choose **Expense**, **Income**, or **Transfer**, then open **⋮ → Add Default Categories**. Review the presets and press **Save**. Existing categories and transactions keep their IDs. Matching names under the same parent are reused, including when the names differ only by case or surrounding spaces.
 
-## Features
-- **Open Source & Self-Hosted**
-    - Built for privacy and control
-- **Lightweight & Fast**
-    - Minimal resource usage, suitable for home servers, NAS and Raspberry Pi
-- **Easy Installation**
-    - Docker support
-    - SQLite, MySQL and PostgreSQL support
-    - Cross-platform (Windows, macOS, Linux, FreeBSD)
-    - Works on x86, amd64, ARM architectures
-- **User-Friendly Interface**
-    - UI optimized for both mobile and desktop
-    - PWA support for native-like mobile experience
-    - Customizable overview layouts
-    - Dark mode
-- **AI-Powered Features**
-    - Text and receipt image recognition
-    - AI custom chart generation
-    - MCP (Model Context Protocol) for AI integration
-    - Agent Skill and API command-line script tools for AI integration
-- **Powerful Bookkeeping**
-    - Two-level accounts and categories
-    - Image attachments for transactions
-    - Location tracking with maps
-    - Scheduled transactions
-    - Advanced filtering, search, visualization and analysis
-- **Localization & Internationalization**
-    - Multi-language and multi-currency support
-    - Multiple exchange rate sources with automatic updates
-    - Multi-timezone support
-    - Custom formats for dates, numbers and currencies
-- **Security**
-    - Two-factor authentication (2FA)
-    - OIDC external authentication
-    - Login rate limiting
-    - Application lock (PIN code / WebAuthn)
-- **Data Import & Export**
-    - Import CSV, Excel, OFX, QFX, QIF, IIF, Camt.052, Camt.053, MT940, GnuCash, Firefly III, Beancount and more
-    - Custom column mapping, rules and scripts for CSV / Excel imports
+The link gives anyone who has it permission to read and change this ledger. If it is lost or exposed, open **ezBookkeeping → Manage connection → Revoke current link** in the spreadsheet. To rotate, generate a new link in the same dialog and use **Change Connection** in both apps. Generating a new link revokes the previous one. The spreadsheet remains restricted and rotation uses the existing deployment. If you later change the Apps Script code, deploy a new version through **Manage deployments** to keep the existing URL.
 
-For a full list of features, visit the [Full Feature List](https://ezbookkeeping.mayswind.net/features/).
+## Ledger behavior
 
-## Screenshots
-### Desktop Version
-[![ezBookkeeping](https://raw.githubusercontent.com/wiki/mayswind/ezbookkeeping/img/desktop/en.png)](https://raw.githubusercontent.com/wiki/mayswind/ezbookkeeping/img/desktop/en.png)
+- The apps run upstream account, income, expense, transfer, category, tag, dashboard, statistics and reconciliation workflows. CSV, XLS and XLSX import use the Windows import wizard. Both apps can export CSV and TSV.
+- Scheduled transactions use upstream templates. A connected app checks completed 15-minute intervals when it refreshes, with up to 30 days of catch-up. Posting requires a device to connect. If the apps are closed, entries appear on the next refresh within that window.
+- Each app keeps a local copy of the ledger. The first connection downloads it from Google Sheets. Later launches and reads use the local copy, and saves update it immediately. The app syncs pending changes in the background while running and retries after interruptions, including after a restart. The app stores the connection using Android Keystore or Windows Credential Manager.
+- Global revisions protect shared edits. If another device commits first while you have ordinary unsynced edits, sync pauses and the app keeps your changes. Choose **Save local copy** to export them. **Use spreadsheet version** opens the latest shared ledger and archives your local edits. The script commits ledger changes and the record used to identify a retried save in one Sheets batch. [Sheets batch behavior](https://developers.google.com/workspace/sheets/api/guides/batch)
+- Use the apps to edit data. The visible managed tabs are intended for viewing. Leave their row order, headers, notes and the hidden tabs intact. Use separate tabs for formulas and reports. Apps Script and Sheets quotas apply. This edition caps the ledger snapshot and serialized update at 4 million characters each. Importing in smaller batches reduces the size of each change. The ledger itself must fit the snapshot limit. [Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas) · [Sheets quotas](https://developers.google.com/workspace/sheets/api/limits)
 
-### Mobile Version
-[![ezBookkeeping](https://raw.githubusercontent.com/wiki/mayswind/ezbookkeeping/img/mobile/en.png)](https://raw.githubusercontent.com/wiki/mayswind/ezbookkeeping/img/mobile/en.png)
+Upstream server accounts, registration, passwords, two-factor authentication, OAuth, API and MCP tokens, password-confirmed clearing, uploaded avatars and custom uploaded icons are unavailable. Optional AI services, map proxies and automatic bank-sourced exchange rates are disabled. Manual custom exchange rates are supported. The Android interface follows upstream's mobile data management screen, so use Windows for CSV and Excel import.
 
-## Installation
-### Run with Docker
-Visit [Docker Hub](https://hub.docker.com/r/mayswind/ezbookkeeping) to see all images and tags.
+## Enable receipt photos
 
-**Latest Release:**
+1. Start with a separate restricted test spreadsheet and its own connection link. Complete the spreadsheet setup above. When testing an upgrade, record the current production Apps Script version and preserve the existing installers.
+2. As the spreadsheet owner, open its Apps Script editor, select `setupReceiptAttachments` from the function menu, and click **Run**. Authorize Drive access for files created by this script and outbound HTTPS access for downloading them through the Drive API. The script creates the **ezBookkeeping receipts** folder in **My Drive** and verifies owner-only access. Keep the folder and its files restricted. [Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)
+3. In a build with receipt support, open or refresh the ledger. Open a transaction and choose **Pictures**. On Android you can take a photo or choose an existing one. On Windows use the file picker. The apps accept JPEG, PNG, and static WebP files up to 20 MiB and 32 megapixels. They resize them to a maximum of 2,400 pixels on the longest edge and save JPEGs up to 1 MiB per photo with embedded metadata removed. Each transaction can have five photos.
+4. Save the transaction to upload and attach the photos. Receipt changes require a connection and a synced ledger. If an upload fails, keep the form open to retry or choose **Undo Picture Changes** to save without the pending photo. If the app loses the save response, it retries the same save when it reconnects. Other transaction edits can use the usual offline workflow. The existing connection link grants access to receipts. Enable **Show Transaction Picture Indicator** in Preferences to see which transactions have receipts. Normal refreshes fetch attachment metadata from Sheets, and opening a preview fetches one photo from Drive.
+5. Remove a photo in **Pictures** and save to remove shared access and queue the Drive file for Trash. Deleting a transaction also queues its pictures. Run `cleanupReceiptAttachments` from the Apps Script editor as owner to retry queued files. When you are ready to discard abandoned uploads older than seven days, run `cleanupOldReceiptUploads`. Leave the hidden `_ezbk_drive_receipts` tab in place.
+6. Once staging passes and you are ready to upgrade the existing ledger, use **Deploy → Manage deployments** to edit its existing deployment and select a **New version**. This keeps the URL and connection link. Repeat the owner setup for the production spreadsheet and verify it from both apps. To roll back the script, select the recorded version in **Manage deployments** and keep the receipt folder and Sheet metadata for reconciliation. [Deployment versions](https://developers.google.com/apps-script/concepts/deployments)
 
-    $ docker run -p8080:8080 mayswind/ezbookkeeping
+## Verify with a test spreadsheet
 
-**Latest Daily Build:**
+1. Install both builds. Paste the same link and confirm both open the ledger without a login screen. Close and reopen each app and confirm the saved connection is used.
+2. In Android, create an INR expense of ₹125.00. In Windows, refresh and change it to ₹137.50. Resume Android and confirm ₹137.50 there and `13750` in the `amount` column of `ezbk_transaction`. The transaction ID should stay the same.
+3. Open the same transaction for editing in both apps. Save on one and wait for sync. Then save the older form on the other device before it refreshes. Confirm the app keeps the second edit locally and pauses sync, and the first edit is intact in Sheets.
+4. Disconnect from the internet, add a test expense, and restart the app. Confirm the expense is still visible. Reconnect and confirm the expense syncs once.
+5. Try a syntactically valid link with a different token. It should fail to connect. Revoke the real link in the spreadsheet and confirm sync reports the revoked link while the local ledger stays available. Generate a new link, then connect both apps through **Change Connection**.
+6. Import a small CSV and an Excel workbook in Windows, export from both apps, and open an account reconciliation statement.
+7. On Android, take a receipt photo and attach it to the test expense. Open it in Windows and check that the small print is readable. Remove the picture in Windows, save, and refresh Android. Confirm the transaction stays and the photo is gone. Test choosing an existing photo, canceling a draft, and retrying after a save timeout. Verify with a signed-out browser that the Drive file is restricted and that the apps report an invalid or revoked connection link when opening a receipt.
 
-    $ docker run -p8080:8080 mayswind/ezbookkeeping:latest-snapshot
-
-For production use of ezBookkeeping, you need to mount a persistent volume when starting the container to prevent data loss. For more information, see [documentation](https://ezbookkeeping.mayswind.net/installation/installation-docker).
-
-### Install from Binary
-Download the latest release: [https://github.com/mayswind/ezbookkeeping/releases](https://github.com/mayswind/ezbookkeeping/releases)
-
-**Linux / macOS / FreeBSD**
-
-    $ ./ezbookkeeping server run
-
-**Windows**
-
-    > .\ezbookkeeping.exe server run
-
-By default, ezBookkeeping listens on port 8080. You can then visit `http://{YOUR_HOST_ADDRESS}:8080/` .
-
-### Build from Source
-Make sure you have [Golang](https://golang.org/), [GCC](https://gcc.gnu.org/), [Node.js](https://nodejs.org/) and [NPM](https://www.npmjs.com/) installed. Then download the source code, and follow these steps:
-
-**Linux / macOS / FreeBSD**
-
-    $ ./build.sh package -o ezbookkeeping.tar.gz
-
-All the files will be packaged in `ezbookkeeping.tar.gz`.
-
-**Windows**
-
-    > .\build.bat package -o ezbookkeeping.zip
-
-or
-
-    PS > .\build.ps1 package -Output ezbookkeeping.zip
-
-All the files will be packaged in `ezbookkeeping.zip`.
-
-You can also build a Docker image. Make sure you have [Docker](https://www.docker.com/) installed, then follow these steps:
-
-**Linux**
-
-    $ ./build.sh docker
-
-## Contributing
-We welcome contributions of all kinds.
-
-If you find a bug, please [submit an issue](https://github.com/mayswind/ezbookkeeping/issues) on GitHub.
-
-If you would like to contribute code, you can fork the repository and open a pull request.
-
-Improvements to documentation, feature suggestions, and other forms of feedback are also appreciated.
-
-You can view existing contributors on the [Contributor Graph](https://github.com/mayswind/ezbookkeeping/graphs/contributors).
-
-## Translating
-Help make ezBookkeeping accessible to users around the world. We welcome help to improve existing translations or add new ones. If you would like to contribute a translation, please refer to the [translation guide](https://ezbookkeeping.mayswind.net/translating).
-
-Currently available translations:
-
-| Tag | Language | Progress | Contributors |
-| --- | --- | --- | --- |
-| de | Deutsch | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fde.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/de.json) | [@chrgm](https://github.com/chrgm), [@1270o1](https://github.com/1270o1), [@martinschilliger](https://github.com/martinschilliger), [@marcelweikum](https://github.com/marcelweikum) |
-| el | Ελληνικά | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fel.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/el.json) | [@konet-gr](https://github.com/konet-gr) |
-| en | English | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fen.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/en.json) | / |
-| es | Español | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fes.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/es.json) | [@Miguelonlonlon](https://github.com/Miguelonlonlon), [@abrugues](https://github.com/abrugues), [@AndresTeller](https://github.com/AndresTeller), [@diegofercri](https://github.com/diegofercri) |
-| fr | Français | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Ffr.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/fr.json) | [@brieucdlf](https://github.com/brieucdlf) |
-| hi | हिन्दी | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fhi.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/hi.json) | [@rahul05ranjan](https://github.com/rahul05ranjan) |
-| id | Bahasa Indonesia | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fid.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/id.json) | [@dwipapap](https://github.com/dwipapap) |
-| it | Italiano | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fit.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/it.json) | [@waron97](https://github.com/waron97), [@albanobattistella](https://github.com/albanobattistella), [@mcagl](https://github.com/mcagl) |
-| ja | 日本語 | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fja.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/ja.json) | [@tkymmm](https://github.com/tkymmm), [@Mink16](https://github.com/Mink16), [@x0x0b](https://github.com/x0x0b) |
-| kn | ಕನ್ನಡ | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fkn.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/kn.json) | [@Darshanbm05](https://github.com/Darshanbm05) |
-| ko | 한국어 | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fko.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/ko.json) | [@overworks](https://github.com/overworks) |
-| nl | Nederlands | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fnl.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/nl.json) | [@automagics](https://github.com/automagics) |
-| pl | Polski | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fpl.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/pl.json) | [@mnowok](https://github.com/mnowok) |
-| pt-BR | Português (Brasil) | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fpt-BR.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/pt-BR.json) | [@thecodergus](https://github.com/thecodergus), [@balaios](https://github.com/balaios), [@alcantaraalexandre](https://github.com/alcantaraalexandre) |
-| ro | Română | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fro.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/ro.json) | [@gg64nou](https://github.com/gg64nou) |
-| ru | Русский | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fru.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/ru.json) | [@artegoser](https://github.com/artegoser), [@dshemin](https://github.com/dshemin), [@zhugaru](https://github.com/zhugaru) |
-| sk | Slovenčina | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fsk.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/sk.json) | [@Laybr1990](https://github.com/Laybr1990) |
-| sl | Slovenščina | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fsl.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/sl.json) | [@thehijacker](https://github.com/thehijacker) |
-| ta | தமிழ் | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fta.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/ta.json) | [@hhharsha36](https://github.com/hhharsha36) |
-| th | ไทย | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fth.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/th.json) | [@natthavat28](https://github.com/natthavat28) |
-| tr | Türkçe | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Ftr.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/tr.json) | [@aydnykn](https://github.com/aydnykn), [@snizamaddinov](https://github.com/snizamaddinov) |
-| uk | Українська | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fuk.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/uk.json) | [@nktlitvinenko](https://github.com/nktlitvinenko), [@grid-pilot](https://github.com/grid-pilot), [@infinit1ve](https://github.com/infinit1ve) |
-| vi | Tiếng Việt | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fvi.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/vi.json) | [@f97](https://github.com/f97) |
-| zh-Hans | 中文 (简体) | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fzh-Hans.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/zh-Hans.json) | / |
-| zh-Hant | 中文 (繁體) | [![Translation Progress](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmayswind%2FezBookkeeping-i18n-badge%2Fmain%2Fbadges%2Fzh-Hant.json)](https://github.com/mayswind/ezBookkeeping-i18n-badge/blob/main/untranslated/zh-Hant.json) | / |
-
-## Documentation
-1. [English](https://ezbookkeeping.mayswind.net)
-1. [中文 (简体)](https://ezbookkeeping.mayswind.net/zh_Hans)
-
-## License
-[MIT](https://github.com/mayswind/ezbookkeeping/blob/master/LICENSE)
+Build instructions and automated checks are in [native/README.md](native/README.md). The source bundles the [upstream MIT license](upstream/LICENSE) and [third-party notices](upstream/third-party-dependencies.json).

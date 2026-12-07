@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <base target="_top">
+  <style>
+    body { font: 14px system-ui, sans-serif; margin: 16px; }
+    label { display: block; font-weight: 600; margin-bottom: 5px; }
+    input, textarea { box-sizing: border-box; width: 100%; margin-bottom: 12px; padding: 7px; }
+    textarea { resize: vertical; min-height: 75px; }
+    button { padding: 7px 12px; }
+    #status { min-height: 1.5em; }
+  </style>
+</head>
+<body>
+  <form id="connection-form">
+    <label for="deployment">Web app URL</label>
+    <input id="deployment" type="url" required autocomplete="off" spellcheck="false">
+    <button id="generate">Generate new link</button>
+    <button id="revoke" type="button">Revoke current link</button>
+  </form>
+  <p id="status" role="status">Generating a new link revokes the previous one.</p>
+  <section id="result" hidden>
+    <label for="connection-link">Connection link</label>
+    <textarea id="connection-link" readonly spellcheck="false" autocomplete="off"></textarea>
+    <p>Treat this link like a password. Copy it now and paste it into both apps.</p>
+  </section>
+  <script>
+    const form = document.getElementById('connection-form');
+    const deployment = document.getElementById('deployment');
+    const generate = document.getElementById('generate');
+    const revoke = document.getElementById('revoke');
+    const result = document.getElementById('result');
+    const link = document.getElementById('connection-link');
+    const status = document.getElementById('status');
+
+    function setBusy(busy) {
+      generate.disabled = busy;
+      revoke.disabled = busy;
+    }
+
+    function onError(error) {
+      status.textContent = error.message || 'The connection settings could not be updated.';
+      setBusy(false);
+    }
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const bytes = crypto.getRandomValues(new Uint8Array(32));
+      const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      setBusy(true);
+      status.textContent = 'Generating connection link…';
+      google.script.run.withFailureHandler(onError).withSuccessHandler(url => {
+        link.value = `${url}#${token}`;
+        result.hidden = false;
+        status.textContent = 'The new link is active.';
+        setBusy(false);
+        link.select();
+      }).saveOwnerConnection(deployment.value, token);
+    });
+
+    revoke.addEventListener('click', () => {
+      if (!window.confirm('Revoke the current connection link for both apps?')) {
+        return;
+      }
+      setBusy(true);
+      google.script.run.withFailureHandler(onError).withSuccessHandler(() => {
+        link.value = '';
+        result.hidden = true;
+        status.textContent = 'The connection link is revoked.';
+        setBusy(false);
+      }).revokeOwnerConnection();
+    });
+  </script>
+</body>
+</html>

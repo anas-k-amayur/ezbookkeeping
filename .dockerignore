@@ -1,0 +1,11 @@
+.build-tools
+.github
+.idea
+.git
+artifacts
+native
+upstream/.git
+upstream/node_modules
+upstream/dist
+**/__pycache__
+.env

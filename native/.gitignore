@@ -1,0 +1,5 @@
+/node_modules/
+/.toolchain/
+/web/
+/src-tauri/target/
+/src-tauri/ledger-engine.exe

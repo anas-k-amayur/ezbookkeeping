@@ -1,0 +1,22 @@
+{
+  "name": "ezbookkeeping-native",
+  "version": "2.2.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "web:android": "node build-web.mjs android",
+    "web:windows": "node build-web.mjs windows",
+    "engine:android": "node build-engine.mjs android",
+    "engine:windows": "node build-engine.mjs windows",
+    "build:android": "npm run web:android && npm run engine:android && cap sync android && node build-android.mjs",
+    "build:windows": "npm run engine:windows && tauri build --target x86_64-pc-windows-msvc --bundles nsis"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/core": "8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3",
+    "@tauri-apps/cli": "2.12.6"
+  }
+}

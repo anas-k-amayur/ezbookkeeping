@@ -1,0 +1,111 @@
+name: Build ezBookkeeping installers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.10.0'
+          cache: npm
+          cache-dependency-path: |
+            upstream/package-lock.json
+            native/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: upstream/go.mod
+          cache-dependency-path: upstream/go.sum
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - run: npm ci --prefix upstream
+      - run: npm ci --prefix native
+      - name: Prepare Android release key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_B64 }}
+        run: |
+          if [[ -n "$KEYSTORE_B64" ]]; then
+            umask 077
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/ezbookkeeping-keystore.jks"
+            echo "ANDROID_SIGNING_STORE_FILE=$RUNNER_TEMP/ezbookkeeping-keystore.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Build Android APK
+        env:
+          ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
+          ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+        run: npm run build:android --prefix native
+      - name: Verify and stage the APK
+        run: |
+          mkdir -p artifacts
+          if [[ -n "$ANDROID_SIGNING_STORE_FILE" ]]; then
+            variant=release
+          else
+            variant=debug
+          fi
+          apk="native/android/app/build/outputs/apk/$variant/app-$variant.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+          cp "$apk" "artifacts/ezBookkeeping-2.2.0-sheets-android-$variant.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ezBookkeeping-android
+          path: artifacts/*.apk
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-2025
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.0'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.10.0'
+          cache: npm
+          cache-dependency-path: |
+            upstream/package-lock.json
+            native/package-lock.json
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: upstream/go.mod
+          cache-dependency-path: upstream/go.sum
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc
+      - name: Make the cgo compiler available
+        env:
+          MSYS2_ROOT: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $compiler = Join-Path $env:MSYS2_ROOT 'ucrt64\bin'
+          if (!(Test-Path (Join-Path $compiler 'gcc.exe'))) { throw 'The MSYS2 UCRT64 compiler is missing.' }
+          $compiler | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Prepare Rust x64 build target
+        run: rustup toolchain install 1.100.0 --profile minimal --target x86_64-pc-windows-msvc
+      - run: npm ci --prefix upstream
+      - run: npm ci --prefix native
+      - name: Build the Windows x64 NSIS installer
+        run: npm run build:windows --prefix native
+      - name: Verify the Apps Script and bundled engine
+        run: |
+          $env:EZBK_TEST_ENGINE = (Resolve-Path native/src-tauri/ledger-engine.exe).Path
+          node --test apps-script/test/*.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ezBookkeeping-windows-x64
+          path: native/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          if-no-files-found: error
