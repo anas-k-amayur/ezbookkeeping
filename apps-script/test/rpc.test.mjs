@@ -159,13 +159,34 @@ test('reads and updates a large ledger without loading its full Advanced Sheets 
 
   const updatedTables = structuredClone(tables);
   updatedTables.transaction.rows[3300][1] = '98765';
+  const reorderedTables = {
+    transaction: { columns: largeColumns, rows: [...updatedTables.transaction.rows].reverse() }
+  };
   const update = { ...change({ key: 'large_ledger_update_01', revision: 1 }),
-    token: rotated, tables: updatedTables };
+    token: rotated, tables: reorderedTables };
   assert.deepEqual(app.post(update), { ok: true, revision: 2, result });
   assert.deepEqual(read(app, rotated), { ok: true, revision: 2, tables: updatedTables });
 
   app.editCell('ezbk_transaction', 3341, 4, { userEnteredValue: { formulaValue: '=2+2' }, effectiveValue: 4 });
   assert.equal(app.post({ action: 'read', token: rotated }).code, 'unavailable');
+});
+
+test('preserves existing keyed row order while accepting additions, removals and edits', () => {
+  const app = createAppsScriptRuntime();
+  app.connect(token);
+  const accountColumns = ['account_id', 'name'];
+  const original = { account: { columns: accountColumns, rows: [['3', 'cash'], ['1', 'card'], ['2', 'bank']] } };
+  assert.equal(app.post({ ...change(), tables: original }).ok, true);
+
+  const rows = [['1', 'credit card'], ['4', 'savings'], ['3', 'cash']];
+  const update = change({ key: 'reordered_account_update', revision: 1 });
+  assert.equal(app.post({ ...update, tables: { account: { columns: accountColumns, rows } } }).ok, true);
+  assert.deepEqual(read(app).tables.account.rows, [rows[2], rows[0], rows[1]]);
+
+  const duplicateKeys = [['4', 'savings'], ['3', 'cash'], ['3', 'cash duplicate']];
+  const duplicates = change({ key: 'duplicate_account_keys', revision: 2 });
+  assert.equal(app.post({ ...duplicates, tables: { account: { columns: accountColumns, rows: duplicateKeys } } }).ok, true);
+  assert.deepEqual(read(app).tables.account.rows, duplicateKeys);
 });
 
 test('keeps raw numeric values when a large ledger contains a date-formatted cell', () => {

@@ -20,6 +20,19 @@ const DEPLOYMENT_URL = /^https:\/\/script\.google\.com\/(?:a\/macros\/[A-Za-z0-9
 const TABLE_FIELDS = 'sheets(properties(sheetId,title),data(rowData(values(userEnteredValue,note))))';
 const BULK_TABLE_ROWS = 512;
 const INTEGER_COLUMNS = new Set(['amount', 'related_account_amount', 'balance']);
+const LEDGER_ROW_KEYS = new Map([
+  ['account', 'account_id'],
+  ['import_preset', 'preset_id'],
+  ['insights_explorer', 'explorer_id'],
+  ['transaction', 'transaction_id'],
+  ['transaction_category', 'category_id'],
+  ['transaction_tag', 'tag_id'],
+  ['transaction_tag_group', 'tag_group_id'],
+  ['transaction_tag_index', 'tag_index_id'],
+  ['transaction_template', 'template_id'],
+  ['user', 'uid'],
+  ['user_application_cloud_setting', 'uid']
+]);
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('ezBookkeeping')
@@ -517,9 +530,50 @@ function validateTables_(tables) {
   }
 }
 
-function tableChanges_(sheet, previous, next) {
+function keyedRows_(rows, keyIndex) {
+  const keyed = new Map();
+  for (const row of rows) {
+    const value = row[keyIndex];
+    const key = typeof value === 'string' || Number.isSafeInteger(value) ? String(value) : '';
+    if (!/^[1-9][0-9]*$/.test(key) || keyed.has(key)) {
+      return null;
+    }
+    keyed.set(key, row);
+  }
+  return keyed;
+}
+
+function rowsInSheetOrder_(name, previous, next) {
+  const key = LEDGER_ROW_KEYS.get(name);
+  if (!key || !previous || previous.columns.length !== next.columns.length ||
+      previous.columns.some((column, index) => column !== next.columns[index])) {
+    return next.rows;
+  }
+  const keyIndex = next.columns.indexOf(key);
+  if (keyIndex < 0) {
+    return next.rows;
+  }
+  const before = keyedRows_(previous.rows, keyIndex);
+  const after = keyedRows_(next.rows, keyIndex);
+  if (!before || !after) {
+    return next.rows;
+  }
+
+  // The app's SQLite projection can reorder rows by ID. Keep the existing
+  // sheet order so a normal edit does not rewrite the full table.
+  const ordered = [];
+  for (const id of before.keys()) {
+    if (after.has(id)) {
+      ordered.push(after.get(id));
+      after.delete(id);
+    }
+  }
+  return ordered.concat([...after.values()]);
+}
+
+function tableChanges_(name, sheet, previous, next) {
   const before = previous ? [previous.columns, ...previous.rows] : [];
-  const after = [next.columns, ...next.rows];
+  const after = [next.columns, ...rowsInSheetOrder_(name, previous, next)];
   const width = Math.max(previous ? previous.columns.length : 0, next.columns.length);
   const rows = Math.max(sheet.gridProperties.rowCount, after.length);
   const columns = Math.max(sheet.gridProperties.columnCount, width);
@@ -582,7 +636,7 @@ function commit_(spreadsheetId, request) {
       sheet = add.addSheet.properties;
       state.layout.set(title, sheet);
     }
-    requests.push(...tableChanges_(sheet, state.tables[name], table));
+    requests.push(...tableChanges_(name, sheet, state.tables[name], table));
   }
   for (const name of Object.keys(state.tables)) {
     if (!Object.prototype.hasOwnProperty.call(request.tables, name)) {
