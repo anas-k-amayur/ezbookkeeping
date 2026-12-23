@@ -40,17 +40,19 @@
             </div>
             <div v-if="previewUrl && !previewError" class="receipt-zoom-controls" role="group" :aria-label="tt('Zoom')">
                 <button type="button" class="receipt-action" :aria-label="tt('Zoom out')"
-                        :disabled="!previewZoomIndex" @click="setPreviewZoom(previewZoomIndex - 1)">−</button>
+                        :disabled="previewZoom === minPreviewZoom" @click="stepPreviewZoom(false)">−</button>
                 <button type="button" class="receipt-action" :aria-label="tt('Fit image')"
-                        :disabled="!previewZoomIndex" @click="setPreviewZoom(0)">{{ tt('Fit') }}</button>
+                        :disabled="previewZoom === minPreviewZoom" @click="setPreviewZoom(minPreviewZoom)">{{ tt('Fit') }}</button>
                 <button type="button" class="receipt-action" :aria-label="tt('Zoom in')"
-                        :disabled="!previewFitWidth || previewZoomIndex === previewZoomLevels.length - 1"
-                        @click="setPreviewZoom(previewZoomIndex + 1)">+</button>
+                        :disabled="!previewFitWidth || previewZoom === maxPreviewZoom"
+                        @click="stepPreviewZoom(true)">+</button>
             </div>
             <p v-if="previewError" role="alert">{{ previewError }}</p>
             <div v-else ref="previewViewport" class="receipt-preview-viewport"
-                 :class="{ 'receipt-preview-zoomed': previewZoomIndex > 0 }"
-                 :tabindex="previewZoomIndex ? 0 : undefined" dir="ltr">
+                 :class="{ 'receipt-preview-zoomed': previewZoom > minPreviewZoom, 'receipt-preview-touch': mobile }"
+                 :tabindex="previewZoom > minPreviewZoom ? 0 : undefined" dir="ltr"
+                 @wheel="zoomPreviewWithWheel" @pointerdown="startPreviewTouch" @pointermove="movePreviewTouch"
+                 @pointerup="endPreviewTouch" @pointercancel="endPreviewTouch" @lostpointercapture="endPreviewTouch">
                 <div v-if="previewUrl" v-show="previewFitWidth" class="receipt-preview-canvas">
                     <img ref="previewImage" :src="previewUrl" :alt="tt('Picture')" draggable="false"
                          :style="{ width: `${previewImageWidth}px` }"
@@ -95,11 +97,15 @@ const selectionError = ref('');
 const previewError = ref('');
 const previewUrl = ref('');
 const previewIndex = ref(0);
-const previewZoomLevels = [1, 1.25, 1.5, 2, 3, 4];
-const previewZoomIndex = ref(0);
+const minPreviewZoom = 1;
+const maxPreviewZoom = 4;
+const previewZoomLevels = [minPreviewZoom, 1.25, 1.5, 2, 3, maxPreviewZoom];
+const previewZoom = ref(minPreviewZoom);
 const previewFitWidth = ref(0);
-const previewImageWidth = computed(() => previewFitWidth.value * (previewZoomLevels[previewZoomIndex.value] ?? 1));
+const previewImageWidth = computed(() => previewFitWidth.value * previewZoom.value);
 const locked = computed(() => props.disabled || props.draft.preparing.value);
+type PreviewPoint = { x: number; y: number };
+const previewTouches = new Map<number, PreviewPoint>();
 let previewGeneration = 0;
 
 async function chooseFile(event: Event): Promise<void> {
@@ -155,7 +161,8 @@ async function capturePhoto(): Promise<void> {
 
 function releasePreview(): void {
     previewGeneration++;
-    previewZoomIndex.value = 0;
+    previewTouches.clear();
+    previewZoom.value = minPreviewZoom;
     previewFitWidth.value = 0;
     if (previewUrl.value) {
         URL.revokeObjectURL(previewUrl.value);
@@ -202,21 +209,101 @@ function handlePreviewImageError(): void {
     previewError.value = tt('The receipt photo could not be loaded.');
 }
 
-async function setPreviewZoom(index: number): Promise<void> {
+async function setPreviewZoom(scale: number, from?: PreviewPoint, to?: PreviewPoint): Promise<void> {
     const viewport = previewViewport.value;
-    if (!viewport || !previewFitWidth.value || index < 0 || index >= previewZoomLevels.length) {
+    const image = previewImage.value;
+    if (!viewport || !image || !previewFitWidth.value) {
         return;
     }
 
-    const centerX = (viewport.scrollLeft + viewport.clientWidth / 2) / viewport.scrollWidth;
-    const centerY = (viewport.scrollTop + viewport.clientHeight / 2) / viewport.scrollHeight;
-    previewZoomIndex.value = index;
-    await nextTick();
+    const viewportRect = viewport.getBoundingClientRect();
+    const origin = from ?? {
+        x: viewportRect.left + viewport.clientWidth / 2,
+        y: viewportRect.top + viewport.clientHeight / 2
+    };
+    const target = to ?? origin;
+    const zoom = Math.min(maxPreviewZoom, Math.max(minPreviewZoom, scale));
+    if (zoom === previewZoom.value) {
+        viewport.scrollBy(origin.x - target.x, origin.y - target.y);
+        return;
+    }
 
-    viewport.scrollTo(
-        centerX * viewport.scrollWidth - viewport.clientWidth / 2,
-        centerY * viewport.scrollHeight - viewport.clientHeight / 2
-    );
+    // Keep the same point in the image under the cursor or the center of the gesture.
+    const imageRect = image.getBoundingClientRect();
+    const imageX = (origin.x - imageRect.left) / imageRect.width;
+    const imageY = (origin.y - imageRect.top) / imageRect.height;
+    const generation = previewGeneration;
+    previewZoom.value = zoom;
+    await nextTick();
+    if (generation !== previewGeneration || zoom !== previewZoom.value) {
+        return;
+    }
+
+    const zoomedRect = image.getBoundingClientRect();
+    viewport.scrollBy(zoomedRect.left + imageX * zoomedRect.width - target.x, zoomedRect.top + imageY * zoomedRect.height - target.y);
+}
+
+function stepPreviewZoom(zoomIn: boolean): void {
+    const current = previewZoom.value;
+    const next = zoomIn
+        ? previewZoomLevels.find(level => level > current)
+        : previewZoomLevels.filter(level => level < current).at(-1);
+    if (next !== undefined) {
+        void setPreviewZoom(next);
+    }
+}
+
+function zoomPreviewWithWheel(event: WheelEvent): void {
+    const deltaMode = event.deltaMode;
+    if (props.mobile || !previewFitWidth.value || event.shiftKey || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+        return;
+    }
+
+    event.preventDefault();
+    let delta = event.deltaY;
+    if (deltaMode === WheelEvent.DOM_DELTA_LINE) {
+        delta *= 16;
+    } else if (deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+        delta *= previewViewport.value?.clientHeight ?? 1;
+    }
+    void setPreviewZoom(previewZoom.value * Math.exp(-delta / 400), { x: event.clientX, y: event.clientY });
+}
+
+function startPreviewTouch(event: PointerEvent): void {
+    const viewport = previewViewport.value;
+    if (!props.mobile || !viewport || event.pointerType !== 'touch' || !previewFitWidth.value || previewTouches.size === 2) {
+        return;
+    }
+
+    previewTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    viewport.setPointerCapture(event.pointerId);
+}
+
+function movePreviewTouch(event: PointerEvent): void {
+    const previous = previewTouches.get(event.pointerId);
+    if (!previous) {
+        return;
+    }
+
+    const point = { x: event.clientX, y: event.clientY };
+    previewTouches.set(event.pointerId, point);
+    const other = [...previewTouches].find(([id]) => id !== event.pointerId)?.[1];
+    if (!other) {
+        previewViewport.value?.scrollBy(previous.x - point.x, previous.y - point.y);
+        return;
+    }
+
+    const previousDistance = Math.hypot(previous.x - other.x, previous.y - other.y);
+    const distance = Math.hypot(point.x - other.x, point.y - other.y);
+    if (previousDistance > 0 && distance > 0) {
+        const from = { x: (previous.x + other.x) / 2, y: (previous.y + other.y) / 2 };
+        const to = { x: (point.x + other.x) / 2, y: (point.y + other.y) / 2 };
+        void setPreviewZoom(previewZoom.value * distance / previousDistance, from, to);
+    }
+}
+
+function endPreviewTouch(event: PointerEvent): void {
+    previewTouches.delete(event.pointerId);
 }
 
 function confirmRemove(id: string): void {
@@ -332,6 +419,9 @@ onUnmounted(() => {
     flex: 1;
     min-height: 0;
     overflow: hidden;
+}
+.receipt-preview-touch {
+    touch-action: none;
 }
 .receipt-preview-zoomed {
     overflow: auto;
