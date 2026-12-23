@@ -38,15 +38,32 @@
                 <strong>{{ tt('Picture') }} {{ previewIndex + 1 }}</strong>
                 <button type="button" class="receipt-action" autofocus @click="closePreview">{{ tt('Close') }}</button>
             </div>
-            <img v-if="previewUrl" :src="previewUrl" :alt="tt('Picture')">
-            <p v-else-if="previewError" role="alert">{{ previewError }}</p>
-            <p v-else role="status">{{ tt('Loading...') }}</p>
+            <div v-if="previewUrl && !previewError" class="receipt-zoom-controls" role="group" :aria-label="tt('Zoom')">
+                <button type="button" class="receipt-action" :aria-label="tt('Zoom out')"
+                        :disabled="!previewZoomIndex" @click="setPreviewZoom(previewZoomIndex - 1)">−</button>
+                <button type="button" class="receipt-action" :aria-label="tt('Fit image')"
+                        :disabled="!previewZoomIndex" @click="setPreviewZoom(0)">{{ tt('Fit') }}</button>
+                <button type="button" class="receipt-action" :aria-label="tt('Zoom in')"
+                        :disabled="!previewFitWidth || previewZoomIndex === previewZoomLevels.length - 1"
+                        @click="setPreviewZoom(previewZoomIndex + 1)">+</button>
+            </div>
+            <p v-if="previewError" role="alert">{{ previewError }}</p>
+            <div v-else ref="previewViewport" class="receipt-preview-viewport"
+                 :class="{ 'receipt-preview-zoomed': previewZoomIndex > 0 }"
+                 :tabindex="previewZoomIndex ? 0 : undefined" dir="ltr">
+                <div v-if="previewUrl" v-show="previewFitWidth" class="receipt-preview-canvas">
+                    <img ref="previewImage" :src="previewUrl" :alt="tt('Picture')" draggable="false"
+                         :style="{ width: `${previewImageWidth}px` }"
+                         @load="fitPreviewImage" @error="handlePreviewImageError">
+                </div>
+                <p v-if="!previewFitWidth" role="status">{{ tt('Loading...') }}</p>
+            </div>
         </dialog>
     </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from '@/locales/helpers.ts';
 import { ledgerReceiptConnectionEpoch, readLedgerReceipt } from '@/lib/ledger.ts';
 import { MAX_LEDGER_RECEIPTS, type LedgerReceiptInfo } from '@/lib/receiptPictures.ts';
@@ -72,10 +89,16 @@ const nativeCamera = nativeWindow.Capacitor?.Plugins?.LedgerFile;
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput');
 const cameraInput = useTemplateRef<HTMLInputElement>('cameraInput');
 const preview = useTemplateRef<HTMLDialogElement>('preview');
+const previewViewport = useTemplateRef<HTMLDivElement>('previewViewport');
+const previewImage = useTemplateRef<HTMLImageElement>('previewImage');
 const selectionError = ref('');
 const previewError = ref('');
 const previewUrl = ref('');
 const previewIndex = ref(0);
+const previewZoomLevels = [1, 1.25, 1.5, 2, 3, 4];
+const previewZoomIndex = ref(0);
+const previewFitWidth = ref(0);
+const previewImageWidth = computed(() => previewFitWidth.value * (previewZoomLevels[previewZoomIndex.value] ?? 1));
 const locked = computed(() => props.disabled || props.draft.preparing.value);
 let previewGeneration = 0;
 
@@ -132,6 +155,8 @@ async function capturePhoto(): Promise<void> {
 
 function releasePreview(): void {
     previewGeneration++;
+    previewZoomIndex.value = 0;
+    previewFitWidth.value = 0;
     if (previewUrl.value) {
         URL.revokeObjectURL(previewUrl.value);
         previewUrl.value = '';
@@ -163,6 +188,37 @@ async function openPreview(picture: LedgerReceiptInfo | { id: string; photo: Blo
     }
 }
 
+function fitPreviewImage(): void {
+    const viewport = previewViewport.value;
+    const image = previewImage.value;
+    if (viewport && image?.naturalWidth && image.naturalHeight) {
+        // Use the viewport's full size so scrollbars do not move the fit baseline.
+        const scale = Math.min(1, viewport.offsetWidth / image.naturalWidth, viewport.offsetHeight / image.naturalHeight);
+        previewFitWidth.value = image.naturalWidth * scale;
+    }
+}
+
+function handlePreviewImageError(): void {
+    previewError.value = tt('The receipt photo could not be loaded.');
+}
+
+async function setPreviewZoom(index: number): Promise<void> {
+    const viewport = previewViewport.value;
+    if (!viewport || !previewFitWidth.value || index < 0 || index >= previewZoomLevels.length) {
+        return;
+    }
+
+    const centerX = (viewport.scrollLeft + viewport.clientWidth / 2) / viewport.scrollWidth;
+    const centerY = (viewport.scrollTop + viewport.clientHeight / 2) / viewport.scrollHeight;
+    previewZoomIndex.value = index;
+    await nextTick();
+
+    viewport.scrollTo(
+        centerX * viewport.scrollWidth - viewport.clientWidth / 2,
+        centerY * viewport.scrollHeight - viewport.clientHeight / 2
+    );
+}
+
 function confirmRemove(id: string): void {
     const epoch = ledgerReceiptConnectionEpoch.value;
     props.confirmRemoval(() => {
@@ -187,6 +243,13 @@ function handleBack(event: Event): void {
 watch([() => props.active, ledgerReceiptConnectionEpoch], () => {
     closePreview();
     selectionError.value = '';
+});
+watch(previewViewport, (viewport, _, onCleanup) => {
+    if (viewport) {
+        const observer = new ResizeObserver(fitPreviewImage);
+        observer.observe(viewport);
+        onCleanup(() => observer.disconnect());
+    }
 });
 onMounted(() => document.addEventListener('ledger-system-back', handleBack, true));
 onUnmounted(() => {
@@ -233,27 +296,57 @@ onUnmounted(() => {
     background: var(--f7-page-bg-color, rgb(var(--v-theme-surface, 255, 255, 255)));
     border: 1px solid currentColor;
     border-radius: 0.5rem;
+    box-sizing: border-box;
     padding: 0.75rem;
     margin: auto;
-    width: max-content;
-    max-width: min(96vw, 60rem);
-    max-height: 94dvh;
-    overflow: auto;
+    width: min(96vw, 60rem);
+    height: 92dvh;
+}
+.receipt-preview[open] {
+    display: flex;
+    flex-direction: column;
 }
 .receipt-preview::backdrop {
     background: rgb(0 0 0 / 65%);
 }
 .receipt-preview-header {
     display: flex;
+    flex: none;
     justify-content: space-between;
     align-items: center;
     gap: 1rem;
     margin-bottom: 0.5rem;
 }
-.receipt-preview img {
+.receipt-zoom-controls {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+.receipt-zoom-controls .receipt-action {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+}
+.receipt-preview-viewport {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+.receipt-preview-zoomed {
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+.receipt-preview-canvas {
+    display: grid;
+    place-items: center;
+    width: max-content;
+    min-width: 100%;
+    min-height: 100%;
+}
+.receipt-preview-canvas img {
     display: block;
-    max-width: 100%;
-    max-height: 78dvh;
-    object-fit: contain;
+    max-width: none;
+    height: auto;
 }
 </style>

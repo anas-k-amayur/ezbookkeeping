@@ -463,6 +463,9 @@
             <f7-actions-group v-if="!!getMapProvider()">
                 <f7-actions-button :class="{ 'disabled': !transaction.geoLocation }" @click="setGeoLocationByClickMap = false; showGeoLocationMapSheet = true">{{ tt('Show on the map') }}</f7-actions-button>
             </f7-actions-group>
+            <f7-actions-group v-if="transaction.geoLocation">
+                <f7-actions-button @click="openTransactionLocation">{{ tt('Open in Maps') }}</f7-actions-button>
+            </f7-actions-group>
             <f7-actions-group>
                 <f7-actions-button bold close>{{ tt('Cancel') }}</f7-actions-button>
             </f7-actions-group>
@@ -585,6 +588,7 @@ import {
 import { generateRandomUUID } from '@/lib/misc.ts';
 import { getTransactionPrimaryCategoryName, getTransactionSecondaryCategoryName } from '@/lib/category.ts';
 import { type SetTransactionOptions } from '@/lib/transaction.ts';
+import { openLocationInMaps } from '@/lib/map/external.ts';
 import {
     isTransactionFromAITextRecognitionEnabled,
     isTransactionPicturesEnabled,
@@ -1387,6 +1391,17 @@ function updateGeoLocation(forceUpdate: boolean): void {
 function clearGeoLocation(): void {
     geoLocationStatus.value = null;
     transaction.value.removeGeoLocation();
+}
+
+async function openTransactionLocation(): Promise<void> {
+    const location = transaction.value.geoLocation;
+    if (location) {
+        try {
+            await openLocationInMaps(location);
+        } catch {
+            showToast('Could not open the map.');
+        }
+    }
 }
 
 function showDateTimeDialog(sheetMode: string): void {

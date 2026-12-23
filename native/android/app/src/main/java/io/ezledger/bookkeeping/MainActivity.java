@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle state) {
         registerPlugin(LedgerFilePlugin.class);
         registerPlugin(LedgerConnectionPlugin.class);
+        registerPlugin(LedgerMapPlugin.class);
         super.onCreate(state);
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {

@@ -335,6 +335,14 @@
                                             <span class="cursor-pointer" v-else-if="!transaction.geoLocation">{{ geoLocationStatusInfo }}</span>
                                         </template>
 
+                                        <template #append v-if="transaction.geoLocation">
+                                            <v-btn color="primary" variant="text" :prepend-icon="mdiOpenInNew"
+                                                   :disabled="loading || submitting || recognizing" @click.stop="openTransactionLocation"
+                                                   @keydown.enter.stop @keydown.space.stop>
+                                                {{ tt('Open in Maps') }}
+                                            </v-btn>
+                                        </template>
+
                                         <template #no-data>
                                             <v-list class="py-0" @keydown.up.stop @keydown.down.stop>
                                                 <v-list-item class="text-body-medium" v-if="mode !== TransactionEditPageMode.View" @click="updateGeoLocation(true)">{{ tt('Update Geographic Location') }}</v-list-item>
@@ -569,6 +577,7 @@ import {
 import {
     isSupportGetGeoLocationByClick
 } from '@/lib/map/index.ts';
+import { openLocationInMaps } from '@/lib/map/external.ts';
 import { compressJpgImageByQuality } from '@/lib/ui/common.ts';
 import { useReceiptDraft } from '@/lib/ui/receiptDraft.ts';
 import logger from '@/lib/logger.ts';
@@ -581,6 +590,7 @@ import {
     mdiEyeOutline,
     mdiSwapHorizontal,
     mdiMapMarkerOutline,
+    mdiOpenInNew,
     mdiCheck,
     mdiMenuDown,
     mdiImagePlusOutline,
@@ -1229,6 +1239,17 @@ function clearGeoLocation(): void {
     geoMenuState.value = false;
     geoLocationStatus.value = null;
     transaction.value.removeGeoLocation();
+}
+
+async function openTransactionLocation(): Promise<void> {
+    const location = transaction.value.geoLocation;
+    if (location) {
+        try {
+            await openLocationInMaps(location);
+        } catch {
+            desktopPageStore.addToast('Could not open the map.');
+        }
+    }
 }
 
 function showOpenPictureDialog(): void {
