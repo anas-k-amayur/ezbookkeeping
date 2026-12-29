@@ -1,6 +1,7 @@
 import { tileLayer, type Map as LeafletMap } from 'leaflet';
 
 const GOOGLE_TILES = 'https://tile.googleapis.com';
+export const TRANSACTION_MAP_KEY = 'ezbookkeeping.googleMapTilesKey';
 
 // Fetch imagery only. Pin labels, transaction details and the ledger connection
 // stay in the app, outside the requests to the tile provider.

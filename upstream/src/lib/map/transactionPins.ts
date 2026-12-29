@@ -6,6 +6,21 @@ export function hasMapLocation(location?: Coordinate): location is Coordinate {
         && (location.latitude !== 0 || location.longitude !== 0);
 }
 
+// Google Maps copies decimal degrees in latitude, longitude order.
+export function parseCoordinates(text: string): Coordinate | undefined {
+    let pair = text.trim().replaceAll('−', '-');
+    if (pair.startsWith('(') && pair.endsWith(')')) {
+        pair = pair.slice(1, -1).trim();
+    }
+    const parts = pair.split(/\s*[,;]\s*|\s+/);
+    if (parts.length !== 2 || !parts.every(value => /^[+-]?(?:\d+\.?\d*|\.\d+)°?$/.test(value))) {
+        return undefined;
+    }
+
+    const coordinate = { latitude: parseFloat(parts[0]!), longitude: parseFloat(parts[1]!) };
+    return hasMapLocation(coordinate) ? coordinate : undefined;
+}
+
 interface Pixel {
     x: number;
     y: number;

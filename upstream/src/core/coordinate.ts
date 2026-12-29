@@ -74,7 +74,10 @@ export function getNormalizedCoordinate(value: Coordinate): Coordinate {
     }
 
     const normalizedLatitude = Math.max(-90, Math.min(90, value.latitude));
-    const normalizedLongitude = ((value.longitude + 180) % 360 + 360) % 360 - 180;
+    // Wrapping an already valid longitude introduces rounding errors in pasted coordinates.
+    const normalizedLongitude = value.longitude >= -180 && value.longitude < 180
+        ? value.longitude
+        : ((value.longitude + 180) % 360 + 360) % 360 - 180;
 
     return {
         latitude: normalizedLatitude,

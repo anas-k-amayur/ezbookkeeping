@@ -323,6 +323,7 @@
                                 </v-col>
                                 <v-col cols="12" md="12" v-if="type === TransactionEditPageType.Transaction">
                                     <v-select
+                                        class="transaction-location-field"
                                         persistent-placeholder
                                         :readonly="mode === TransactionEditPageMode.View"
                                         :disabled="loading || submitting || recognizing"
@@ -344,9 +345,11 @@
                                         </template>
 
                                         <template #no-data>
-                                            <v-list class="py-0" @keydown.up.stop @keydown.down.stop>
-                                                <v-list-item class="text-body-medium" v-if="mode !== TransactionEditPageMode.View" @click="updateGeoLocation(true)">{{ tt('Update Geographic Location') }}</v-list-item>
-                                                <v-list-item class="text-body-medium" v-if="mode !== TransactionEditPageMode.View" @click="clearGeoLocation">{{ tt('Clear Geographic Location') }}</v-list-item>
+                                            <v-list class="py-0" v-if="mode !== TransactionEditPageMode.View" @keydown.up.stop @keydown.down.stop>
+                                                <v-list-item class="text-body-medium" @click="updateGeoLocation(true)">{{ tt('Update Geographic Location') }}</v-list-item>
+                                                <v-list-item class="text-body-medium" @click="openLocationPicker('map')">{{ tt('Select on Map') }}</v-list-item>
+                                                <v-list-item class="text-body-medium" @click="openLocationPicker('paste')">{{ tt('Paste Coordinates') }}</v-list-item>
+                                                <v-list-item class="text-body-medium" @click="clearGeoLocation">{{ tt('Clear Geographic Location') }}</v-list-item>
                                             </v-list>
                                         </template>
                                     </v-select>
@@ -515,6 +518,10 @@
         </one-column-dialog-layout>
     </v-dialog>
 
+    <v-dialog :model-value="!!locationPicker" max-width="760" @update:model-value="locationPicker = null">
+        <location-picker-dialog v-if="locationPicker" :initial-mode="locationPicker" :location="transaction.geoLocation"
+                                @cancel="locationPicker = null" @apply="applyLocation" />
+    </v-dialog>
     <confirm-dialog ref="confirmDialog"/>
     <input ref="pictureInput" type="file" style="display: none" :accept="SUPPORTED_IMAGE_EXTENSIONS" @change="onUploadPicture($event)" />
 </template>
@@ -525,7 +532,7 @@ import LedgerReceiptPictures from '@/components/common/LedgerReceiptPictures.vue
 import MapView from '@/components/common/MapView.vue';
 import ConfirmDialog from '@/components/desktop/ConfirmDialog.vue';
 
-import { ref, computed, useTemplateRef, watch, nextTick } from 'vue';
+import { ref, computed, defineAsyncComponent, useTemplateRef, watch, nextTick } from 'vue';
 
 import { useI18n } from '@/locales/helpers.ts';
 import {
@@ -622,6 +629,7 @@ const props = defineProps<{
     show?: boolean;
 }>();
 
+const LocationPickerDialog = defineAsyncComponent(() => import('./LocationPickerDialog.vue'));
 const { tt, formatCoordinate } = useI18n();
 
 const {
@@ -704,6 +712,8 @@ const initTemplate = ref<TransactionTemplate | null>(null);
 const originalTransactionEditable = ref<boolean>(false);
 const noTransactionDraft = ref<boolean>(false);
 const geoMenuState = ref<boolean>(false);
+const locationPicker = ref<'map' | 'paste' | null>(null);
+let locationRequest = 0;
 const removingPictureId = ref<string>('');
 const pastedText = ref<string>('');
 
@@ -1189,6 +1199,19 @@ function cancel(): void {
     }
 }
 
+function openLocationPicker(mode: 'map' | 'paste'): void {
+    geoMenuState.value = false;
+    locationPicker.value = mode;
+}
+
+function applyLocation(coordinate: Coordinate): void {
+    // Ignore a device location request that finishes after the manual selection.
+    locationRequest++;
+    transaction.value.setGeoLocation(coordinate);
+    geoLocationStatus.value = GeoLocationStatus.Success;
+    locationPicker.value = null;
+}
+
 function updateGeoLocation(forceUpdate: boolean): void {
     geoMenuState.value = false;
 
@@ -1201,7 +1224,9 @@ function updateGeoLocation(forceUpdate: boolean): void {
         return;
     }
 
+    const request = ++locationRequest;
     navigator.geolocation.getCurrentPosition(function (position) {
+        if (request !== locationRequest) return;
         if (!position || !position.coords) {
             logger.error('current position is null');
             geoLocationStatus.value = GeoLocationStatus.Error;
@@ -1217,6 +1242,7 @@ function updateGeoLocation(forceUpdate: boolean): void {
 
         transaction.value.setLatitudeAndLongitude(position.coords.latitude, position.coords.longitude);
     }, function (err) {
+        if (request !== locationRequest) return;
         logger.error('cannot retrieve current position', err);
         geoLocationStatus.value = GeoLocationStatus.Error;
 
@@ -1230,12 +1256,13 @@ function updateGeoLocation(forceUpdate: boolean): void {
 
 function updateSpecifiedGeoLocation(coordinate: Coordinate): void {
     if (isSupportGetGeoLocationByClick() && setGeoLocationByClickMap.value) {
-        transaction.value.setLatitudeAndLongitude(coordinate.latitude, coordinate.longitude);
+        applyLocation(coordinate);
         map.value?.setMarkerPosition(transaction.value.geoLocation);
     }
 }
 
 function clearGeoLocation(): void {
+    locationRequest++;
     geoMenuState.value = false;
     geoLocationStatus.value = null;
     transaction.value.removeGeoLocation();
@@ -1347,6 +1374,8 @@ function onShowDateTimeError(error: string): void {
 
 watch(showState, open => {
     if (!open) {
+        locationRequest++;
+        locationPicker.value = null;
         receiptDraft.clear();
     }
 });

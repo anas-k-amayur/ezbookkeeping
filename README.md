@@ -22,6 +22,8 @@ Select **Transaction Map** below **Transaction Gallery**. The map includes every
 
 Pins show the amount from the transaction list. A **+N** badge means there are N more transactions nearby. Select the pin to see each amount, open a transaction or use **Open in Maps** to see its location in Google Maps.
 
+When adding or editing a transaction, open **Geographic Location**. Choose **Select on Map** to place the pin with a click, or **Paste Coordinates** to enter decimal degrees in latitude, longitude order (for example, `9.9675, 76.2425`). You can switch between the two tabs to check the pin or copy the coordinates. Choose **Use location**, then **Save** in the transaction editor. **Cancel** in the picker discards your selection. The ledger treats `0, 0` as no location.
+
 For Google Maps, select **Set up Google Maps** and enter a browser key from a billing-enabled Google Cloud project with the [Map Tiles API](https://developers.google.com/maps/documentation/tile/get-api-key) enabled. Restrict the key to that API. The app saves it in local browser storage on this device. Clear the key and save to return to OpenStreetMap. The map provider receives requests for the visible area. Transaction amounts and notes stay out of those requests.
 
 ## Ledger behavior

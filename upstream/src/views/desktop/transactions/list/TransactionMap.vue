@@ -15,13 +15,9 @@
                 {{ apiKey ? 'Google Maps' : tt('Set up Google Maps') }}
             </v-btn>
         </div>
-        <v-alert v-if="tileError" class="mb-2" type="warning" variant="tonal" density="compact">
-            {{ apiKey ? tt('Google Maps could not load. Check your connection and Map Tiles API key.') :
-                tt('Map tiles could not load. Check your connection.') }}
-        </v-alert>
-        <div class="map-frame rounded-lg">
-            <div v-if="locations.length" ref="container" class="map-canvas" :aria-label="tt('Transaction Map')" />
-            <div v-else class="d-flex flex-column align-center justify-center h-100 text-center gap-2 pa-4">
+        <transaction-map-canvas :key="mapRevision" :empty="!locations.length" :label="tt('Transaction Map')"
+                                height="max(360px, calc(100vh - 285px))" @ready="initMap">
+            <div v-if="!locations.length" class="d-flex flex-column align-center justify-center h-100 text-center gap-2 pa-4">
                 <v-icon size="48" :icon="mdiMapMarkerOffOutline" color="primary" />
                 <span>{{ tt('No transactions in this selection have a saved location.') }}</span>
                 <v-btn variant="tonal" @click="select(missing)">{{ tt('View transactions') }}</v-btn>
@@ -56,14 +52,7 @@
                     </template>
                 </v-virtual-scroll>
             </aside>
-        </div>
-        <div v-if="locations.length" class="map-credits">
-            <template v-if="apiKey">
-                <span translate="no">Google Maps</span>
-                <span>{{ copyright }}</span>
-            </template>
-            <a v-else href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
-        </div>
+        </transaction-map-canvas>
     </template>
     <v-dialog v-model="settingsOpen" max-width="470">
         <v-card>
@@ -83,11 +72,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { VVirtualScroll } from 'vuetify/components/VVirtualScroll';
 import { mdiClose, mdiFitToScreenOutline, mdiMapMarkerOffOutline, mdiMapMarkerOutline, mdiMapOutline, mdiOpenInNew } from '@mdi/js';
 import * as L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import TransactionMapCanvas from './TransactionMapCanvas.vue';
 import { useI18n } from '@/locales/helpers.ts';
 import { useDesktopPageStore } from '@/stores/desktopPage.ts';
 import type { Coordinate } from '@/core/coordinate.ts';
@@ -95,7 +84,7 @@ import { TransactionType } from '@/core/transaction.ts';
 import type { Transaction } from '@/models/transaction.ts';
 import { openLocationInMaps } from '@/lib/map/external.ts';
 import { groupPins, hasMapLocation } from '@/lib/map/transactionPins.ts';
-import { addTransactionTiles } from '@/lib/map/transactionTiles.ts';
+import { TRANSACTION_MAP_KEY } from '@/lib/map/transactionTiles.ts';
 
 const props = defineProps<{
     transactions: Transaction[];
@@ -106,44 +95,26 @@ const props = defineProps<{
 const emit = defineEmits<{ show: [item: Transaction] }>();
 const { tt } = useI18n();
 const desktopPageStore = useDesktopPageStore();
-const keyName = 'ezbookkeeping.googleMapTilesKey';
-const apiKey = ref(localStorage.getItem(keyName) || '');
+const mapRevision = ref(0);
+const apiKey = ref(localStorage.getItem(TRANSACTION_MAP_KEY) || '');
 const draftKey = ref('');
 const settingsOpen = ref(false);
-const tileError = ref(false);
-const copyright = ref('');
-const container = useTemplateRef<HTMLElement>('container');
 const selected = shallowRef<Transaction[]>([]);
 const canZoom = ref(false);
 const locations = computed(() => props.transactions.filter(item => hasMapLocation(item.geoLocation)));
 const missing = computed(() => props.transactions.filter(item => !hasMapLocation(item.geoLocation)));
 const markers = L.layerGroup();
 let map: L.Map | undefined;
-let resize: ResizeObserver | undefined;
-let tiles: AbortController | undefined;
 
 function saveKey(): void {
     apiKey.value = draftKey.value?.trim() || '';
     if (apiKey.value) {
-        localStorage.setItem(keyName, apiKey.value);
+        localStorage.setItem(TRANSACTION_MAP_KEY, apiKey.value);
     } else {
-        localStorage.removeItem(keyName);
+        localStorage.removeItem(TRANSACTION_MAP_KEY);
     }
     settingsOpen.value = false;
-    loadTiles();
-}
-
-function loadTiles(): void {
-    if (!map) return;
-    tiles?.abort();
-    tiles = new AbortController();
-    const signal = tiles.signal;
-    copyright.value = '';
-    tileError.value = false;
-    const failed = () => {
-        if (!signal.aborted) tileError.value = true;
-    };
-    addTransactionTiles(map, apiKey.value, signal, text => copyright.value = text, failed).catch(failed);
+    mapRevision.value++;
 }
 
 async function openMap(location: Coordinate): Promise<void> {
@@ -201,42 +172,19 @@ function drawPins(): void {
     }
 }
 
-onMounted(() => {
-    if (!container.value) return;
-    map = L.map(container.value, {
-        minZoom: 1, maxZoom: 19, attributionControl: false,
-        maxBounds: [[-85.0511, -180], [85.0511, 180]]
-    });
+function initMap(instance: L.Map): void {
+    map = instance;
     fitAll();
     markers.addTo(map);
     drawPins();
     map.on('zoomend', drawPins);
     map.on('click', () => selected.value = []);
-    resize = new ResizeObserver(() => map?.invalidateSize());
-    resize.observe(container.value);
-    loadTiles();
-});
+}
 
 watch(() => locations.value.map(item => props.getAmount(item)), drawPins);
-onBeforeUnmount(() => {
-    tiles?.abort();
-    resize?.disconnect();
-    map?.remove();
-});
 </script>
 
 <style scoped>
-.map-frame {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    height: max(360px, calc(100vh - 285px));
-    background: rgba(var(--v-theme-on-surface), .04);
-}
-.map-canvas {
-    height: 100%;
-    z-index: 0;
-}
 .map-details {
     position: absolute;
     inset-block-start: 12px;
@@ -253,22 +201,7 @@ onBeforeUnmount(() => {
 .map-row:hover {
     background: rgba(var(--v-theme-on-surface), .06);
 }
-.map-credits {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding-top: 6px;
-    font-size: 12px;
-}
-.map-credits a {
-    margin-inline-start: auto;
-    color: inherit;
-}
-.map-credits span:first-child {
-    font: 500 14px/20px Roboto, sans-serif;
-    white-space: nowrap;
-}
-.map-canvas :deep(.transaction-map-pin) {
+:global(.transaction-map-pin) {
     --pin-color: #46415b;
     display: inline-flex;
     align-items: center;
@@ -283,7 +216,7 @@ onBeforeUnmount(() => {
     font: 600 13px/18px system-ui, sans-serif;
     white-space: nowrap;
 }
-.map-canvas :deep(.transaction-map-pin::after) {
+:global(.transaction-map-pin::after) {
     content: '';
     position: absolute;
     top: 100%;
@@ -295,15 +228,15 @@ onBeforeUnmount(() => {
     border: solid white;
     border-width: 0 2px 2px 0;
 }
-.map-canvas :deep(.expense) { --pin-color: #b63226; }
-.map-canvas :deep(.income) { --pin-color: #007565; }
-.map-canvas :deep(.transaction-map-pin b) {
+:global(.transaction-map-pin.expense) { --pin-color: #b63226; }
+:global(.transaction-map-pin.income) { --pin-color: #007565; }
+:global(.transaction-map-pin b) {
     padding: 0 5px;
     border-radius: 12px;
     background: #ffffff35;
     font-size: 11px;
 }
-.map-canvas :deep(.transaction-pin-anchor:is(:focus-visible, :hover) .transaction-map-pin) {
+:global(.transaction-pin-anchor:is(:focus-visible, :hover) .transaction-map-pin) {
     outline: 3px solid #382418;
 }
 </style>
