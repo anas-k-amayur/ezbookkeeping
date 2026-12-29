@@ -26,6 +26,7 @@ import {
     type TransactionCreateRequest,
     type TransactionImportResponse,
     type TransactionInfoResponse,
+    type TransactionInfoPageWrapperResponse2,
     type TransactionPageWrapper,
     type TransactionReconciliationStatementResponse,
     Transaction,
@@ -1091,20 +1092,31 @@ export const useTransactionsStore = defineStore('transactions', () => {
     }
 
     function loadMonthlyAllTransactions({ year, month, force, mustHavePictures, withPictures, autoExpand, defaultCurrency }: { year: number, month: number, force?: boolean, mustHavePictures?: boolean, withPictures?: boolean, autoExpand: boolean, defaultCurrency: string }): Promise<TransactionListResult> {
+        const request = services.getAllTransactionsByMonth({
+            ...transactionsFilter.value,
+            year,
+            month,
+            mustHavePictures: !!mustHavePictures,
+            withPictures: !!withPictures
+        });
+
+        return loadCompleteTransactionList(request, { force, autoExpand, defaultCurrency });
+    }
+
+    function loadAllFilteredTransactions({ force, defaultCurrency }: { force?: boolean, defaultCurrency: string }): Promise<TransactionListResult> {
+        const request = services.getAllTransactions({
+            startTime: transactionsFilter.value.minTime,
+            endTime: transactionsFilter.value.maxTime,
+            filters: transactionsFilter.value,
+            withPictures: false
+        });
+
+        return loadCompleteTransactionList(request, { force, autoExpand: true, defaultCurrency });
+    }
+
+    function loadCompleteTransactionList(request: ApiResponsePromise<TransactionInfoPageWrapperResponse2 | TransactionInfoResponse[]>, { force, autoExpand, defaultCurrency }: { force?: boolean, autoExpand: boolean, defaultCurrency: string }): Promise<TransactionListResult> {
         return new Promise((resolve, reject) => {
-            services.getAllTransactionsByMonth({
-                year: year,
-                month: month,
-                type: transactionsFilter.value.type,
-                categoryIds: transactionsFilter.value.categoryIds,
-                accountIds: transactionsFilter.value.accountIds,
-                tagFilter: transactionsFilter.value.tagFilter,
-                amountFilter: transactionsFilter.value.amountFilter,
-                keyword: transactionsFilter.value.keyword,
-                matchMode: transactionsFilter.value.matchMode,
-                mustHavePictures: !!mustHavePictures,
-                withPictures: !!withPictures
-            }).then(response => {
+            request.then(response => {
                 const data = response.data;
 
                 if (!data || !data.success || !data.result) {
@@ -1124,8 +1136,8 @@ export const useTransactionsStore = defineStore('transactions', () => {
                 }
 
                 const transactionPageWrapper: TransactionPageWrapper = {
-                    items: Transaction.ofMulti(data.result.items),
-                    totalCount: data.result.totalCount
+                    items: Transaction.ofMulti(Array.isArray(data.result) ? data.result : data.result.items),
+                    totalCount: Array.isArray(data.result) ? data.result.length : data.result.totalCount
                 };
 
                 const previousTransactions = force ? getTransactionListForComparison() : [];
@@ -1148,7 +1160,7 @@ export const useTransactionsStore = defineStore('transactions', () => {
                     result: transactionPageWrapper
                 });
             }).catch(error => {
-                logger.error('failed to load monthly all transaction list', error);
+                logger.error('failed to load complete transaction list', error);
 
                 loadTransactionList({
                     transactionPageWrapper: EMPTY_TRANSACTION_RESULT,
@@ -1930,6 +1942,7 @@ export const useTransactionsStore = defineStore('transactions', () => {
         getExportTransactionDataRequestByTransactionFilter,
         loadTransactions,
         loadMonthlyAllTransactions,
+        loadAllFilteredTransactions,
         getReconciliationStatements,
         getTransaction,
         saveTransaction,

@@ -39,7 +39,7 @@
                               :title="tt(type.name)"
                               :class="{ 'list-item-selected': pageType === type.type }"
                               :key="type.type"
-                              v-for="type in TransactionListPageType.values()"
+                              v-for="type in TransactionListPageType.values().filter(item => item !== TransactionListPageType.Map)"
                               @click="changePageType(type.type)">
                     <template #after>
                         <f7-icon class="list-item-checked-icon" f7="checkmark_alt" v-if="pageType === type.type"></f7-icon>

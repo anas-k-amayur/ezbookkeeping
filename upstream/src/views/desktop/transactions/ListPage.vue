@@ -50,10 +50,10 @@
         <template #content>
             <v-window class="d-flex flex-grow-1 disable-tab-transition w-100-window-container" v-model="activeTab">
                 <v-window-item value="transactionPage">
-                    <v-card min-height="920">
+                    <v-card :min-height="isMapMode ? undefined : 920">
                         <template #title>
                             <div class="title-and-toolbar d-flex align-center text-no-wrap">
-                                <span>{{ tt('Transaction List') }}</span>
+                                <span>{{ tt(isMapMode ? 'Transaction Map' : 'Transaction List') }}</span>
                                 <v-btn class="ms-3" color="default" variant="outlined"
                                        :disabled="loading || !canAddTransaction" @click="add()">
                                     {{ tt('Add') }}
@@ -210,7 +210,14 @@
                                                   v-model="currentCalendarDate"></transaction-calendar>
                         </v-card-text>
 
-                        <v-table class="transaction-table" :hover="!loading" v-if="pageType !== TransactionListPageType.Gallery.type">
+                        <v-card-text class="pt-0" v-if="isMapMode">
+                            <v-progress-linear v-if="loading" indeterminate />
+                            <transaction-map v-else :transactions="transactions" :get-amount="getDisplayAmount"
+                                             :get-date="getDisplayLongDate" :get-time="getDisplayTime"
+                                             @show="show" />
+                        </v-card-text>
+
+                        <v-table class="transaction-table" :hover="!loading" v-if="!isMapMode && pageType !== TransactionListPageType.Gallery.type">
                             <thead>
                             <tr>
                                 <th class="transaction-table-column-time text-no-wrap">
@@ -741,7 +748,7 @@ import CategoryFilterSettingsDialog from '@/views/desktop/common/dialogs/Categor
 import TransactionTagFilterSettingsDialog from '@/views/desktop/common/dialogs/TransactionTagFilterSettingsDialog.vue';
 import { TransactionEditPageType } from '@/views/base/transactions/TransactionEditPageBase.ts';
 
-import { ref, computed, useTemplateRef, watch, nextTick } from 'vue';
+import { ref, computed, defineAsyncComponent, useTemplateRef, watch, nextTick } from 'vue';
 import { useRouter, onBeforeRouteUpdate } from 'vue-router';
 import { useTheme } from 'vuetify';
 
@@ -864,6 +871,7 @@ type AIImageRecognitionDialogType = InstanceType<typeof AIImageRecognitionDialog
 type ImportDialogType = InstanceType<typeof ImportDialog>;
 
 const router = useRouter();
+const TransactionMap = defineAsyncComponent(() => import('./list/TransactionMap.vue'));
 const theme = useTheme();
 
 const {
@@ -975,7 +983,8 @@ const showFilterTagDialog = ref<boolean>(false);
 const isDarkMode = computed<boolean>(() => theme.global.name.value === ThemeType.Dark);
 const allNormalTransactionTemplates = computed<TransactionTemplate[]>(() => transactionTemplatesStore.allVisibleNormalTemplates);
 const allPageCounts = computed<NameNumeralValue[]>(() => getTablePageOptions(DEFAULT_PAGE_COUNTS, undefined, false, true));
-const recentMonthDateRanges = computed<LocalizedRecentMonthDateRange[]>(() => getAllRecentMonthDateRanges(pageType.value === TransactionListPageType.List.type || pageType.value === TransactionListPageType.Gallery.type, true));
+const isMapMode = computed(() => pageType.value === TransactionListPageType.Map.type);
+const recentMonthDateRanges = computed<LocalizedRecentMonthDateRange[]>(() => getAllRecentMonthDateRanges(pageType.value !== TransactionListPageType.Calendar.type, true));
 
 const allowCategoryTypes = computed<string>(() => {
     if (TransactionType.Income <= query.value.type && query.value.type <= TransactionType.Transfer) {
@@ -986,6 +995,10 @@ const allowCategoryTypes = computed<string>(() => {
 });
 
 const transactions = computed<Transaction[]>(() => {
+    if (isMapMode.value) {
+        return currentPageTransactions.value;
+    }
+
     if (pageType.value === TransactionListPageType.List.type || pageType.value === TransactionListPageType.Gallery.type) {
         if (queryMonthlyData.value) {
             const transactionData = currentMonthTransactionData.value;
@@ -1258,7 +1271,7 @@ function reload(force: boolean, init: boolean): void {
     loading.value = true;
 
     const isGalleryMode = pageType.value === TransactionListPageType.Gallery.type;
-    const withPictures = isGalleryMode ? !ledgerConnected.value : showPictureIndicatorInTransactionListPage.value;
+    const withPictures = !isMapMode.value && (isGalleryMode ? !ledgerConnected.value : showPictureIndicatorInTransactionListPage.value);
     const page = currentPage.value;
 
     Promise.all([
@@ -1285,6 +1298,11 @@ function reload(force: boolean, init: boolean): void {
                 mustHavePictures: isGalleryMode,
                 withPictures,
                 autoExpand: true,
+                defaultCurrency: selectedAccountDefaultCurrency.value
+            });
+        } else if (isMapMode.value) {
+            return transactionsStore.loadAllFilteredTransactions({
+                force,
                 defaultCurrency: selectedAccountDefaultCurrency.value
             });
         } else {
@@ -1867,6 +1885,7 @@ function onShowDateRangeError(message: string): void {
 onBeforeRouteUpdate((to) => {
     if (to.query) {
         init({
+            initPageType: (to.query['pageType'] as string | null) || '0',
             initDateType: (to.query['dateType'] as string | null) || undefined,
             initMinTime: (to.query['minTime'] as string | null) || undefined,
             initMaxTime: (to.query['maxTime'] as string | null) || undefined,

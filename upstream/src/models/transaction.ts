@@ -618,33 +618,29 @@ export interface TransactionImportResponse {
     readonly totalCount: number;
 }
 
-export interface TransactionListByMaxTimeRequest {
+export interface TransactionListRequestFilters {
+    readonly type: number;
+    readonly categoryIds: string;
+    readonly accountIds: string;
+    readonly tagFilter: string;
+    readonly amountFilter: string;
+    readonly keyword: string;
+    readonly matchMode: number;
+}
+
+export interface TransactionListByMaxTimeRequest extends TransactionListRequestFilters {
     readonly maxTime: number;
     readonly minTime: number;
     readonly count: number;
     readonly page: number;
     readonly withCount: boolean;
-    readonly type: number;
-    readonly categoryIds: string;
-    readonly accountIds: string;
-    readonly tagFilter: string;
-    readonly amountFilter: string;
-    readonly keyword: string;
-    readonly matchMode: number;
     readonly mustHavePictures?: boolean;
     readonly withPictures?: boolean;
 }
 
-export interface TransactionListInMonthByPageRequest {
+export interface TransactionListInMonthByPageRequest extends TransactionListRequestFilters {
     readonly year: number;
     readonly month: number; // 1-based (1 = January, 12 = December)
-    readonly type: number;
-    readonly categoryIds: string;
-    readonly accountIds: string;
-    readonly tagFilter: string;
-    readonly amountFilter: string;
-    readonly keyword: string;
-    readonly matchMode: number;
     readonly mustHavePictures?: boolean;
     readonly withPictures?: boolean;
 }
@@ -652,6 +648,7 @@ export interface TransactionListInMonthByPageRequest {
 export interface TransactionAllListRequest {
     readonly startTime: number;
     readonly endTime: number;
+    readonly filters?: TransactionListRequestFilters;
     readonly withPictures?: boolean;
 }
 

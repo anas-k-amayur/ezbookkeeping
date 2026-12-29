@@ -16,6 +16,14 @@ To add missing defaults to an existing ledger, open **Settings → Transaction C
 
 The link gives anyone who has it permission to read and change this ledger. If it is lost or exposed, open **ezBookkeeping → Manage connection → Revoke current link** in the spreadsheet. To rotate, generate a new link in the same dialog and use **Change Connection** in both apps. Generating a new link revokes the previous one. The spreadsheet remains restricted and rotation uses the existing deployment. If you later change the Apps Script code, deploy a new version through **Manage deployments** to keep the existing URL.
 
+## Transaction Map on Windows
+
+Select **Transaction Map** below **Transaction Gallery**. The map includes every matching transaction with saved coordinates across all pages. Choose **All** in the date sidebar to include earlier months. Select **Without location** to review entries that cannot be plotted. You can add a location in the transaction editor under **Geographic Location**.
+
+Pins show the amount from the transaction list. A **+N** badge means there are N more transactions nearby. Select the pin to see each amount, open a transaction or use **Open in Maps** to see its location in Google Maps.
+
+For Google Maps, select **Set up Google Maps** and enter a browser key from a billing-enabled Google Cloud project with the [Map Tiles API](https://developers.google.com/maps/documentation/tile/get-api-key) enabled. Restrict the key to that API. The app saves it in local browser storage on this device. Clear the key and save to return to OpenStreetMap. The map provider receives requests for the visible area. Transaction amounts and notes stay out of those requests.
+
 ## Ledger behavior
 
 - The apps run upstream account, income, expense, transfer, category, tag, dashboard, statistics and reconciliation workflows. CSV, XLS and XLSX import use the Windows import wizard. Both apps can export CSV and TSV.

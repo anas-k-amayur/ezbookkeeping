@@ -65,6 +65,7 @@ export class TransactionListPageType implements TypeAndName {
     public static readonly List = new TransactionListPageType(0, 'Transaction List');
     public static readonly Calendar = new TransactionListPageType(1, 'Transaction Calendar');
     public static readonly Gallery = new TransactionListPageType(2, 'Transaction Gallery');
+    public static readonly Map = new TransactionListPageType(3, 'Transaction Map');
 
     public static readonly Default = TransactionListPageType.List;
 
