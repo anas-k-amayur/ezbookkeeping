@@ -16,15 +16,19 @@ To add missing defaults to an existing ledger, open **Settings → Transaction C
 
 The link gives anyone who has it permission to read and change this ledger. If it is lost or exposed, open **ezBookkeeping → Manage connection → Revoke current link** in the spreadsheet. To rotate, generate a new link in the same dialog and use **Change Connection** in both apps. Generating a new link revokes the previous one. The spreadsheet remains restricted and rotation uses the existing deployment. If you later change the Apps Script code, deploy a new version through **Manage deployments** to keep the existing URL.
 
-## Transaction Map on Windows
+## Transaction maps on Android and Windows
 
-Select **Transaction Map** below **Transaction Gallery**. The map includes every matching transaction with saved coordinates across all pages. Choose **All** in the date sidebar to include earlier months. Select **Without location** to review entries that cannot be plotted. You can add a location in the transaction editor under **Geographic Location**.
+On Android, tap the **Transaction List** title and choose **Transaction Map**. On Windows, select **Transaction Map** below **Transaction Gallery** in the sidebar. Choose **All** in the date filter to include earlier months. The map includes every matching transaction with saved coordinates across all pages. Select **Without location** to review entries that cannot be plotted.
 
 Pins show the amount from the transaction list. A **+N** badge means there are N more transactions nearby. Select the pin to see each amount, open a transaction or use **Open in Maps** to see its location in Google Maps.
 
-When adding or editing a transaction, open **Geographic Location**. Choose **Select on Map** to place the pin with a click, or **Paste Coordinates** to enter decimal degrees in latitude, longitude order (for example, `9.9675, 76.2425`). You can switch between the two tabs to check the pin or copy the coordinates. Choose **Use location**, then **Save** in the transaction editor. **Cancel** in the picker discards your selection. The ledger treats `0, 0` as no location.
+To view a saved location, open the transaction and select **Map** next to **Geographic Location** on Android or below **Pictures** on Windows.
 
-For Google Maps, select **Set up Google Maps** and enter a browser key from a billing-enabled Google Cloud project with the [Map Tiles API](https://developers.google.com/maps/documentation/tile/get-api-key) enabled. Restrict the key to that API. The app saves it in local browser storage on this device. Clear the key and save to return to OpenStreetMap. The map provider receives requests for the visible area. Transaction amounts and notes stay out of those requests.
+When adding or editing a transaction, open **Geographic Location**. Choose **Select on Map** to position the pin, **Paste Coordinates** to enter decimal degrees in latitude, longitude order (for example, `9.9675, 76.2425`), or **Search Address** to find a place by name or street address. Choose a search result to preview and adjust the pin. Choose **Use location**, then **Save** in the editor. **Cancel** discards the selection. The ledger treats `0, 0` as no location.
+
+Address search sends the text you submit to [Photon](https://photon.komoot.io/) over the internet. The app saves the selected coordinates in your transaction. You can enter coordinates offline.
+
+For Google Maps, open **Transaction Map**, select the map icon on Android or **Set up Google Maps** on Windows, and enter a browser key from a billing-enabled Google Cloud project with the [Map Tiles API](https://developers.google.com/maps/documentation/tile/get-api-key) enabled. Restrict the key to that API. The app saves it in local browser storage on this device. Clear the key and save to return to OpenStreetMap. The map provider receives requests for the visible area. Transaction amounts and notes stay out of those requests.
 
 ## Ledger behavior
 

@@ -1,9 +1,9 @@
 <template>
-    <v-alert v-if="tileError" class="mb-2" type="warning" variant="tonal" density="compact">
+    <div v-if="tileError" role="alert" class="map-warning">
         {{ apiKey ? tt('Google Maps could not load. Check your connection and Map Tiles API key.') :
             tt('Map tiles could not load. Check your connection.') }}
-    </v-alert>
-    <div class="map-frame rounded-lg" :style="{ height }">
+    </div>
+    <div class="map-frame ptr-ignore no-swipeback" :style="{ height }">
         <div v-if="!empty" ref="container" class="map-canvas" :aria-label="label" />
         <slot />
     </div>
@@ -54,7 +54,12 @@ watch(container, (element, _, onCleanup) => {
 </script>
 
 <style scoped>
+.map-warning {
+    padding: 8px;
+    font-size: 14px;
+}
 .map-frame {
+    border-radius: 12px;
     position: relative;
     isolation: isolate;
     overflow: hidden;
@@ -63,6 +68,7 @@ watch(container, (element, _, onCleanup) => {
 .map-canvas {
     height: 100%;
     z-index: 0;
+    touch-action: none;
 }
 .map-credits {
     display: flex;

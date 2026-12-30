@@ -339,7 +339,7 @@
 
             <f7-list-item
                 link="#" no-chevron
-                class="list-item-with-header-and-title list-item-title-hide-overflow"
+                class="transaction-location-field list-item-with-header-and-title list-item-title-hide-overflow"
                 :class="{ 'readonly': mode === TransactionEditPageMode.View && !transaction.geoLocation }"
                 :header="tt('Geographic Location')"
                 @click="showGeoLocationActionSheet = true"
@@ -352,7 +352,14 @@
                     </f7-block>
                 </template>
 
-                <map-sheet :readonly="mode === TransactionEditPageMode.View"
+                <template #root-end v-if="mode === TransactionEditPageMode.View && transaction.geoLocation">
+                    <button type="button" class="button button-tonal transaction-location-map" @click="openLocationPicker('map')">
+                        <f7-icon f7="map" :size="18"></f7-icon>
+                        {{ tt('Map') }}
+                    </button>
+                </template>
+
+                <map-sheet v-if="getMapProvider()" :readonly="mode === TransactionEditPageMode.View"
                            v-model="transaction.geoLocation"
                            v-model:set-geo-location-by-click-map="setGeoLocationByClickMap"
                            v-model:show="showGeoLocationMapSheet">
@@ -456,20 +463,37 @@
         </f7-list>
 
         <f7-actions close-by-outside-click close-on-escape :opened="showGeoLocationActionSheet" @actions:closed="showGeoLocationActionSheet = false">
-            <f7-actions-group>
-                <f7-actions-button v-if="mode !== TransactionEditPageMode.View" @click="updateGeoLocation(true)">{{ tt('Update Geographic Location') }}</f7-actions-button>
-                <f7-actions-button v-if="mode !== TransactionEditPageMode.View" @click="clearGeoLocation">{{ tt('Clear Geographic Location') }}</f7-actions-button>
-            </f7-actions-group>
-            <f7-actions-group v-if="!!getMapProvider()">
-                <f7-actions-button :class="{ 'disabled': !transaction.geoLocation }" @click="setGeoLocationByClickMap = false; showGeoLocationMapSheet = true">{{ tt('Show on the map') }}</f7-actions-button>
+            <f7-actions-group v-if="mode !== TransactionEditPageMode.View">
+                <f7-actions-button @click="updateGeoLocation(true)">{{ tt('Update Geographic Location') }}</f7-actions-button>
+                <f7-actions-button @click="openLocationPicker('map')">{{ tt('Select on Map') }}</f7-actions-button>
+                <f7-actions-button @click="openLocationPicker('paste')">{{ tt('Paste Coordinates') }}</f7-actions-button>
+                <f7-actions-button @click="openLocationPicker('address')">{{ tt('Search Address') }}</f7-actions-button>
+                <f7-actions-button v-if="transaction.geoLocation || geoLocationStatus === GeoLocationStatus.Getting" @click="clearGeoLocation">{{ tt('Clear Geographic Location') }}</f7-actions-button>
             </f7-actions-group>
             <f7-actions-group v-if="transaction.geoLocation">
+                <f7-actions-button v-if="getMapProvider()" @click="openServerMap">{{ tt('Show on the map') }}</f7-actions-button>
+                <f7-actions-button v-else-if="mode === TransactionEditPageMode.View" @click="openLocationPicker('map')">{{ tt('Map') }}</f7-actions-button>
                 <f7-actions-button @click="openTransactionLocation">{{ tt('Open in Maps') }}</f7-actions-button>
             </f7-actions-group>
             <f7-actions-group>
                 <f7-actions-button bold close>{{ tt('Cancel') }}</f7-actions-button>
             </f7-actions-group>
         </f7-actions>
+
+        <f7-popup class="transaction-location-popup" close-on-escape :opened="!!locationPickerMode" @popup:closed="locationPickerMode = null">
+            <f7-page>
+                <f7-navbar>
+                    <f7-nav-left>
+                        <f7-link popup-close icon-f7="xmark" :aria-label="tt('Close')"></f7-link>
+                    </f7-nav-left>
+                    <f7-nav-title :title="tt(mode === TransactionEditPageMode.View ? 'Location on Map' : 'Geographic Location')"></f7-nav-title>
+                </f7-navbar>
+                <location-picker v-if="locationPickerMode" mobile
+                                 :initial-mode="locationPickerMode" :location="transaction.geoLocation"
+                                 :readonly="mode === TransactionEditPageMode.View"
+                                 @cancel="locationPickerMode = null" @apply="applyLocation" />
+            </f7-page>
+        </f7-popup>
 
         <f7-actions close-by-outside-click close-on-escape :opened="showMoreActionSheet" @actions:closed="showMoreActionSheet = false">
             <f7-actions-group v-if="mode !== TransactionEditPageMode.View && pageTypeAndMode?.type === TransactionEditPageType.Transaction && isTransactionFromAITextRecognitionEnabled()">
@@ -539,7 +563,7 @@
 <script setup lang="ts">
 import { ledgerReceiptsAvailable, ledgerRevision } from '@/lib/ledger.ts';
 import LedgerReceiptPictures from '@/components/common/LedgerReceiptPictures.vue';
-import { ref, computed, useTemplateRef } from 'vue';
+import { ref, computed, defineAsyncComponent, useTemplateRef } from 'vue';
 import type { PhotoBrowser, Router } from 'framework7/types';
 
 import { useI18n } from '@/locales/helpers.ts';
@@ -561,6 +585,7 @@ import { useTransactionsStore } from '@/stores/transaction.ts';
 import { useTransactionTemplatesStore } from '@/stores/transactionTemplate.ts';
 
 import { CategoryType } from '@/core/category.ts';
+import type { Coordinate } from '@/core/coordinate.ts';
 import {
     TransactionType,
     TransactionEditScopeType,
@@ -597,6 +622,9 @@ import {
 import { compressJpgImageByQuality } from '@/lib/ui/common.ts';
 import { useReceiptDraft } from '@/lib/ui/receiptDraft.ts';
 import logger from '@/lib/logger.ts';
+
+const LocationPicker = defineAsyncComponent(() => import('@/components/common/LocationPicker.vue'));
+type LocationPickerMode = 'map' | 'paste' | 'address';
 
 const props = defineProps<{
     f7route: Router.Route;
@@ -704,6 +732,8 @@ const showTimeInDefaultTimezone = ref<boolean>(false);
 const showQuickSavePopover = ref<boolean>(false);
 const showTimezonePopup = ref<boolean>(false);
 const showGeoLocationActionSheet = ref<boolean>(false);
+const locationPickerMode = ref<LocationPickerMode | null>(null);
+let locationRequest = 0;
 const showMoreActionSheet = ref<boolean>(false);
 const showSourceAmountSheet = ref<boolean>(false);
 const showDestinationAmountSheet = ref<boolean>(false);
@@ -1141,6 +1171,7 @@ function save(afterAction: AfterSaveAction): void {
 
     if (pageTypeAndMode?.type === TransactionEditPageType.Transaction && (mode.value === TransactionEditPageMode.Add || mode.value === TransactionEditPageMode.Edit)) {
         const doSubmit = function () {
+            cancelLocationRequest();
             submitting.value = true;
             showLoading(() => submitting.value);
 
@@ -1351,6 +1382,33 @@ function pasteAmount(type: 'sourceAmount' | 'destinationAmount'): void {
     });
 }
 
+function cancelLocationRequest(): void {
+    locationRequest++;
+    if (geoLocationStatus.value === GeoLocationStatus.Getting) {
+        geoLocationStatus.value = null;
+    }
+}
+
+function openLocationPicker(initialMode: LocationPickerMode): void {
+    cancelLocationRequest();
+    locationPickerMode.value = initialMode;
+}
+
+function openServerMap(): void {
+    cancelLocationRequest();
+    setGeoLocationByClickMap.value = false;
+    showGeoLocationMapSheet.value = true;
+}
+
+function applyLocation(coordinate: Coordinate): void {
+    if (mode.value === TransactionEditPageMode.View) {
+        return;
+    }
+    transaction.value.setGeoLocation(coordinate);
+    geoLocationStatus.value = GeoLocationStatus.Success;
+    locationPickerMode.value = null;
+}
+
 function updateGeoLocation(forceUpdate: boolean): void {
     if (!isSupportGeoLocation) {
         logger.warn('this browser does not support geo location');
@@ -1361,7 +1419,11 @@ function updateGeoLocation(forceUpdate: boolean): void {
         return;
     }
 
+    // A late device fix must not replace a manual selection or update the next draft.
+    const request = ++locationRequest;
+    geoLocationStatus.value = GeoLocationStatus.Getting;
     navigator.geolocation.getCurrentPosition(function (position) {
+        if (request !== locationRequest) return;
         if (!position || !position.coords) {
             logger.error('current position is null');
             geoLocationStatus.value = GeoLocationStatus.Error;
@@ -1377,6 +1439,7 @@ function updateGeoLocation(forceUpdate: boolean): void {
 
         transaction.value.setLatitudeAndLongitude(position.coords.latitude, position.coords.longitude);
     }, function (err) {
+        if (request !== locationRequest) return;
         logger.error('cannot retrieve current position', err);
         geoLocationStatus.value = GeoLocationStatus.Error;
 
@@ -1384,11 +1447,10 @@ function updateGeoLocation(forceUpdate: boolean): void {
             showToast('Unable to retrieve current position');
         }
     });
-
-    geoLocationStatus.value = GeoLocationStatus.Getting;
 }
 
 function clearGeoLocation(): void {
+    cancelLocationRequest();
     geoLocationStatus.value = null;
     transaction.value.removeGeoLocation();
 }
@@ -1513,6 +1575,7 @@ function onPageAfterIn(): void {
 }
 
 function onPageBeforeOut(): void {
+    cancelLocationRequest();
     receiptPageActive.value = false;
     if (submitted.value || pageTypeAndMode?.type !== TransactionEditPageType.Transaction || mode.value !== TransactionEditPageMode.Add || query['noTransactionDraft'] === 'true' || addByTemplateId.value || duplicateFromId.value) {
         return;
@@ -1539,6 +1602,22 @@ init();
 </script>
 
 <style>
+.list .transaction-location-field {
+    display: flex;
+    align-items: center;
+}
+
+.transaction-location-field > .item-link {
+    flex: 1;
+    min-width: 0;
+}
+
+.transaction-location-field > .transaction-location-map {
+    width: auto;
+    gap: 6px;
+    margin-inline-end: var(--f7-list-item-padding-horizontal);
+}
+
 .category-separate-icon.icon {
     margin-inline-start: 5px;
     margin-inline-end: 5px;

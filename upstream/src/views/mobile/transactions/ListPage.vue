@@ -1,6 +1,6 @@
 <template>
     <f7-page ref="ledgerRefreshPage" ptr
-             infinite
+             :infinite="!isMapMode"
              :infinite-preloader="loadingMore"
              :infinite-distance="600"
              :with-subnavbar="showSearchbar"
@@ -10,7 +10,7 @@
         <f7-navbar>
             <f7-nav-left :class="{ 'disabled': loading }" :back-link="tt('Back')"></f7-nav-left>
             <f7-nav-title>
-                <f7-link popover-open=".chart-data-type-popover-menu" :class="{ 'disabled': loading }">
+                <f7-link popover-open=".chart-data-type-popover-menu" :class="{ 'disabled': loading || loadingMore }">
                     <span style="color: var(--f7-text-color)">{{ displayPageTypeName }}</span>
                     <f7-icon class="page-title-bar-icon" color="gray" style="opacity: 0.5" f7="chevron_down_circle_fill"></f7-icon>
                 </f7-link>
@@ -39,7 +39,7 @@
                               :title="tt(type.name)"
                               :class="{ 'list-item-selected': pageType === type.type }"
                               :key="type.type"
-                              v-for="type in TransactionListPageType.values().filter(item => item !== TransactionListPageType.Map)"
+                              v-for="type in TransactionListPageType.values()"
                               @click="changePageType(type.type)">
                     <template #after>
                         <f7-icon class="list-item-checked-icon" f7="checkmark_alt" v-if="pageType === type.type"></f7-icon>
@@ -82,7 +82,16 @@
                                   v-model="currentCalendarDate"></transaction-calendar>
         </f7-block>
 
-        <div class="skeleton-text" v-if="loading">
+        <div v-if="isMapMode" class="mobile-transaction-map">
+            <div v-if="loading" class="text-align-center padding-vertical">
+                <f7-preloader />
+            </div>
+            <transaction-map v-else mobile :transactions="mapTransactions" :get-amount="getDisplayAmount"
+                             :get-date="getDisplayLongDate" :get-time="getDisplayTime"
+                             @show="showTransaction" />
+        </div>
+
+        <div class="skeleton-text" v-else-if="loading">
             <f7-block class="combination-list-wrapper"
                       :class="{ 'margin-vertical': blockIdx > 1 || pageType === TransactionListPageType.Calendar.type || showSearchbar, 'margin-vertical-half': blockIdx === 1 && pageType !== TransactionListPageType.Calendar.type && !showSearchbar, 'no-accordion-toggle': pageType !== TransactionListPageType.List.type && pageType !== TransactionListPageType.Gallery.type }"
                       :key="blockIdx" v-for="blockIdx in (pageType === TransactionListPageType.List.type ? [ 1, 2 ] : [ 1 ])">
@@ -173,7 +182,7 @@
         </div>
 
         <f7-list strong inset dividers :class="{ 'margin-vertical': pageType === TransactionListPageType.Calendar.type || showSearchbar, 'margin-vertical-half': pageType !== TransactionListPageType.Calendar.type && !showSearchbar }"
-                 v-if="!loading && noTransaction">
+                 v-if="!isMapMode && !loading && noTransaction">
             <f7-list-item :title="tt('No transaction data')"></f7-list-item>
         </f7-list>
 
@@ -368,7 +377,7 @@
                               :class="{ 'list-item-selected': query.dateType === dateRange.type }"
                               :key="dateRange.type"
                               v-for="dateRange in allDateRanges"
-                              v-show="pageType === TransactionListPageType.List.type || pageType === TransactionListPageType.Gallery.type || dateRange.type === DateRange.ThisMonth.type || dateRange.type === DateRange.LastMonth.type || dateRange.type === DateRange.Custom.type"
+                              v-show="pageType !== TransactionListPageType.Calendar.type || dateRange.type === DateRange.ThisMonth.type || dateRange.type === DateRange.LastMonth.type || dateRange.type === DateRange.Custom.type"
                               @click="changeDateFilter(dateRange.type)">
                     <template #after>
                         <f7-icon class="list-item-checked-icon" f7="checkmark_alt" v-if="query.dateType === dateRange.type"></f7-icon>
@@ -662,7 +671,7 @@
 <script setup lang="ts">
 import { ledgerConnected, useLedgerRefresh } from '@/lib/ledger.ts';
 import { useTemplateRef as useLedgerPageRef } from 'vue';
-import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
+import { ref, computed, defineAsyncComponent, nextTick, onMounted, onUnmounted } from 'vue';
 import type { Router } from 'framework7/types';
 
 import { useI18n } from '@/locales/helpers.ts';
@@ -731,6 +740,8 @@ import {
 } from '@/lib/category.ts';
 import { allTransactionPictures } from '@/lib/transaction.ts';
 
+const TransactionMap = defineAsyncComponent(() => import('@/components/common/TransactionMap.vue'));
+
 const props = defineProps<{
     f7route: Router.Route;
     f7router: Router.Router;
@@ -795,6 +806,7 @@ const {
     getDailyTotalAmounts,
     getDisplayMonthTotalAmount,
     getDisplayTime,
+    getDisplayLongDate,
     getDisplayLongYearMonth,
     getDisplayTimezone,
     getDisplayAmount,
@@ -821,6 +833,8 @@ const showDeleteActionSheet = ref<boolean>(false);
 
 const textDirection = computed<TextDirection>(() => getCurrentLanguageTextDirection());
 const isDarkMode = computed<boolean>(() => environmentsStore.framework7DarkMode || false);
+const isMapMode = computed(() => pageType.value === TransactionListPageType.Map.type);
+const mapTransactions = computed<Transaction[]>(() => transactionsStore.transactions.flatMap(month => month.items));
 
 const transactions = computed<TransactionMonthList[]>(() => {
     if (loading.value) {
@@ -888,9 +902,9 @@ const noTransaction = computed<boolean>(() => {
     }
 });
 
-const hasMoreTransaction = computed<boolean>(() => transactionsStore.hasMoreTransaction);
-const requestTransactionPictures = computed<boolean>(() => pageType.value === TransactionListPageType.Gallery.type
-    ? !ledgerConnected.value : showPictureIndicatorInTransactionListPage.value);
+const hasMoreTransaction = computed<boolean>(() => !isMapMode.value && transactionsStore.hasMoreTransaction);
+const requestTransactionPictures = computed<boolean>(() => !isMapMode.value && (pageType.value === TransactionListPageType.Gallery.type
+    ? !ledgerConnected.value : showPictureIndicatorInTransactionListPage.value));
 
 function getTransactionMonthTitleDomId(yearMonth: TextualYearMonth): string {
     return 'transaction_month_title_' + yearMonth;
@@ -1034,6 +1048,7 @@ function init(): void {
         categoryIds: initQuery['categoryIds'],
         accountIds: initQuery['accountIds'],
         tagFilter: initQuery['tagFilter'],
+        amountFilter: initQuery['amountFilter'],
         keyword: initQuery['keyword'],
         matchMode: initQuery['matchMode'] && parseInt(initQuery['matchMode']) >= 0 ? parseInt(initQuery['matchMode']) : undefined
     });
@@ -1069,6 +1084,11 @@ function reload(done?: () => void, force = !!done): void {
                 mustHavePictures: isGalleryMode,
                 withPictures: requestTransactionPictures.value,
                 autoExpand: true,
+                defaultCurrency: selectedAccountDefaultCurrency.value
+            });
+        } else if (isMapMode.value) {
+            return transactionsStore.loadAllFilteredTransactions({
+                force,
                 defaultCurrency: selectedAccountDefaultCurrency.value
             });
         } else {
@@ -1139,6 +1159,10 @@ function loadMore(autoExpand: boolean): void {
 }
 
 function changePageType(type: number): void {
+    if (isMapMode.value || type === TransactionListPageType.Map.type) {
+        ledgerRefreshPage.value?.$el.querySelector('.page-content')?.scrollTo(0, 0);
+    }
+
     pageType.value = type;
     currentCalendarDate.value = getValidMonthDayOrCurrentDayShortDate(query.value.minTime, currentCalendarDate.value);
 
@@ -1495,6 +1519,10 @@ function add(): void {
     props.f7router.navigate(`/transaction/add?${params.join('&')}`);
 }
 
+function showTransaction(transaction: Transaction): void {
+    props.f7router.navigate(`/transaction/detail?id=${transaction.id}&type=${transaction.type}`);
+}
+
 function duplicate(transaction: Transaction): void {
     props.f7router.navigate(`/transaction/add?id=${transaction.id}&type=${transaction.type}`);
 }
@@ -1601,6 +1629,10 @@ useLedgerRefresh(() => {
 </script>
 
 <style>
+.mobile-transaction-map {
+    padding: 10px calc(10px + var(--f7-safe-area-right, 0px)) 10px calc(10px + var(--f7-safe-area-left, 0px));
+}
+
 .transaction-list-toolbar .toolbar-inner {
     padding-inline-end: 8px;
 }

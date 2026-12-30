@@ -90,13 +90,13 @@
                         <v-tab value="basicInfo">
                             <span>{{ tt('Basic Information') }}</span>
                         </v-tab>
-                        <v-tab value="map" :disabled="!transaction.geoLocation" v-if="type === TransactionEditPageType.Transaction && !!getMapProvider()">
-                            <span>{{ tt('Location on Map') }}</span>
-                        </v-tab>
                         <v-tab value="pictures"
                                :disabled="!canEditReceiptPictures && !transaction.pictures?.length && !receiptDraft.pictures.value.length"
                                v-if="type === TransactionEditPageType.Transaction && (ledgerReceiptsAvailable || isTransactionPicturesEnabled())">
                             <span>{{ tt('Pictures') }}</span>
+                        </v-tab>
+                        <v-tab value="map" v-if="type === TransactionEditPageType.Transaction">
+                            <span>{{ tt('Map') }}</span>
                         </v-tab>
                     </v-tabs>
                 </div>
@@ -349,6 +349,7 @@
                                                 <v-list-item class="text-body-medium" @click="updateGeoLocation(true)">{{ tt('Update Geographic Location') }}</v-list-item>
                                                 <v-list-item class="text-body-medium" @click="openLocationPicker('map')">{{ tt('Select on Map') }}</v-list-item>
                                                 <v-list-item class="text-body-medium" @click="openLocationPicker('paste')">{{ tt('Paste Coordinates') }}</v-list-item>
+                                                <v-list-item class="text-body-medium" @click="openLocationPicker('address')">{{ tt('Search Address') }}</v-list-item>
                                                 <v-list-item class="text-body-medium" @click="clearGeoLocation">{{ tt('Clear Geographic Location') }}</v-list-item>
                                             </v-list>
                                         </template>
@@ -381,7 +382,7 @@
                         </v-form>
                     </v-window-item>
                     <v-window-item value="map">
-                        <map-view ref="map" map-class="transaction-edit-map-view mb-3 mb-sm-0"
+                        <map-view v-if="getMapProvider() && transaction.geoLocation" ref="map" map-class="transaction-edit-map-view mb-3 mb-sm-0"
                                   :enable-zoom-control="true" :geo-location="transaction.geoLocation"
                                   @click="updateSpecifiedGeoLocation">
                             <template #error-title="{ mapSupported, mapDependencyLoaded }">
@@ -394,6 +395,21 @@
                                 </span>
                             </template>
                         </map-view>
+                        <div v-else-if="activeTab === 'map' && showState" class="py-3">
+                            <location-picker v-if="transaction.geoLocation" initial-mode="map" readonly
+                                             :key="transaction.geoLocation.latitude + ',' + transaction.geoLocation.longitude"
+                                             :location="transaction.geoLocation" />
+                            <div v-else class="text-center py-8">{{ tt('No Location') }}</div>
+                            <div class="d-flex flex-wrap justify-end gap-2 mt-3">
+                                <v-btn v-if="transaction.geoLocation" variant="text" :prepend-icon="mdiOpenInNew"
+                                       @click="openTransactionLocation">{{ tt('Open in Maps') }}</v-btn>
+                                <template v-if="mode !== TransactionEditPageMode.View && !submitting && !loading">
+                                    <v-btn variant="outlined" @click="openLocationPicker('address')">{{ tt('Search Address') }}</v-btn>
+                                    <v-btn variant="outlined" @click="openLocationPicker('paste')">{{ tt('Paste Coordinates') }}</v-btn>
+                                    <v-btn @click="openLocationPicker('map')">{{ tt('Select on Map') }}</v-btn>
+                                </template>
+                            </div>
+                        </div>
                     </v-window-item>
                     <v-window-item value="pictures">
                         <ledger-receipt-pictures v-if="ledgerReceiptsAvailable"
@@ -518,9 +534,14 @@
         </one-column-dialog-layout>
     </v-dialog>
 
-    <v-dialog :model-value="!!locationPicker" max-width="760" @update:model-value="locationPicker = null">
-        <location-picker-dialog v-if="locationPicker" :initial-mode="locationPicker" :location="transaction.geoLocation"
-                                @cancel="locationPicker = null" @apply="applyLocation" />
+    <v-dialog :model-value="!!locationPickerMode" max-width="760" @update:model-value="locationPickerMode = null">
+        <v-card>
+            <v-card-title>{{ tt('Geographic Location') }}</v-card-title>
+            <v-card-text class="pa-0">
+                <location-picker v-if="locationPickerMode" :initial-mode="locationPickerMode" :location="transaction.geoLocation"
+                                 @cancel="locationPickerMode = null" @apply="applyLocation" />
+            </v-card-text>
+        </v-card>
     </v-dialog>
     <confirm-dialog ref="confirmDialog"/>
     <input ref="pictureInput" type="file" style="display: none" :accept="SUPPORTED_IMAGE_EXTENSIONS" @change="onUploadPicture($event)" />
@@ -629,7 +650,7 @@ const props = defineProps<{
     show?: boolean;
 }>();
 
-const LocationPickerDialog = defineAsyncComponent(() => import('./LocationPickerDialog.vue'));
+const LocationPicker = defineAsyncComponent(() => import('@/components/common/LocationPicker.vue'));
 const { tt, formatCoordinate } = useI18n();
 
 const {
@@ -712,7 +733,8 @@ const initTemplate = ref<TransactionTemplate | null>(null);
 const originalTransactionEditable = ref<boolean>(false);
 const noTransactionDraft = ref<boolean>(false);
 const geoMenuState = ref<boolean>(false);
-const locationPicker = ref<'map' | 'paste' | null>(null);
+type LocationMode = 'map' | 'paste' | 'address';
+const locationPickerMode = ref<LocationMode | null>(null);
 let locationRequest = 0;
 const removingPictureId = ref<string>('');
 const pastedText = ref<string>('');
@@ -1199,9 +1221,9 @@ function cancel(): void {
     }
 }
 
-function openLocationPicker(mode: 'map' | 'paste'): void {
+function openLocationPicker(mode: LocationMode): void {
     geoMenuState.value = false;
-    locationPicker.value = mode;
+    locationPickerMode.value = mode;
 }
 
 function applyLocation(coordinate: Coordinate): void {
@@ -1209,7 +1231,7 @@ function applyLocation(coordinate: Coordinate): void {
     locationRequest++;
     transaction.value.setGeoLocation(coordinate);
     geoLocationStatus.value = GeoLocationStatus.Success;
-    locationPicker.value = null;
+    locationPickerMode.value = null;
 }
 
 function updateGeoLocation(forceUpdate: boolean): void {
@@ -1375,7 +1397,7 @@ function onShowDateTimeError(error: string): void {
 watch(showState, open => {
     if (!open) {
         locationRequest++;
-        locationPicker.value = null;
+        locationPickerMode.value = null;
         receiptDraft.clear();
     }
 });

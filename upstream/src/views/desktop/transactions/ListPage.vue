@@ -871,7 +871,7 @@ type AIImageRecognitionDialogType = InstanceType<typeof AIImageRecognitionDialog
 type ImportDialogType = InstanceType<typeof ImportDialog>;
 
 const router = useRouter();
-const TransactionMap = defineAsyncComponent(() => import('./list/TransactionMap.vue'));
+const TransactionMap = defineAsyncComponent(() => import('@/components/common/TransactionMap.vue'));
 const theme = useTheme();
 
 const {
